@@ -5,7 +5,7 @@ import { ILogger } from '../../utils/Logger'
 import { TrainedModel } from '../../utils/models'
 import { withTimeout } from '../../utils/withTimeout'
 
-import { Classifier, ClassifierSettings, MODEL_LOAD_TIMEOUT, WARMUP_TIMEOUT } from './Classifier'
+import { Classifier, ClassifierInput, ClassifierSettings, MODEL_LOAD_TIMEOUT, WARMUP_TIMEOUT } from './Classifier'
 
 // The original gantman/nsfwjs MobileNetV2 graph model: 5 classes, 224x224. The
 // strictness slider tunes per-class thresholds; that decision logic stays in
@@ -51,7 +51,7 @@ export class NsfwjsClassifier implements Classifier {
     }
   }
 
-  public async predict (image: HTMLImageElement, url: string): Promise<boolean> {
+  public async predict (image: ClassifierInput, url: string): Promise<boolean> {
     if (this.model === null) throw new Error('Model is not loaded')
     return await this.model.predictImage(image, url)
   }

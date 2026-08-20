@@ -58,6 +58,7 @@ const launchOptions = ({ webgl = true } = {}) => ({
 const CONTENT_TYPES = {
   '.html': 'text/html',
   '.png': 'image/png',
+  '.gif': 'image/gif',
   '.webm': 'video/webm',
   '.css': 'text/css'
 }

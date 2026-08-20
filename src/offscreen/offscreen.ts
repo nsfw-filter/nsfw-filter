@@ -23,8 +23,9 @@ import { DEFAULT_TRAINED_MODEL, TrainedModel } from '../utils/models'
 import { withTimeout } from '../utils/withTimeout'
 
 import { BinaryClassifier } from './classifiers/BinaryClassifier'
-import { Classifier } from './classifiers/Classifier'
+import { Classifier, ClassifierInput } from './classifiers/Classifier'
 import { NsfwjsClassifier } from './classifiers/NsfwjsClassifier'
+import { decodeAnimationFrames, looksAnimatable } from './frames'
 import { readRestartState, saveRestartState } from './restartState'
 
 const IMAGE_SIZE = 224
@@ -51,6 +52,9 @@ const WEBGL_PROBE_TIMEOUT = 3000
 const PREDICTION_TIMEOUT = 10000
 // Fetching and compiling the .wasm binary is slower than probing WebGL.
 const WASM_INIT_TIMEOUT = 15000
+
+// Caps a whole animation, which would otherwise hold the chain for frames * PREDICTION_TIMEOUT.
+const ANIMATION_TIMEOUT = 20000
 
 const restartState = readRestartState(sessionStorage, logger)
 
@@ -297,21 +301,43 @@ const loadImage = async (url: string, label: string): Promise<HTMLImageElement> 
   })
 }
 
+const predictOne = async (frame: ClassifierInput, label: string): Promise<boolean> => {
+  // ensureUp() swallows the restart so it can't reject an unrelated caller, which
+  // leaves the model null here. Say which it is: the service worker sends a lost
+  // classification again once the new realm is up, but only this one is worth
+  // sending again.
+  if (restarting) throw new Error(RESTARTING_MESSAGE)
+  if (activeClassifier === null) throw new Error('Model is not loaded')
+  const prediction = activeClassifier.predict(frame, label)
+  trackPrediction(activeClassifier, prediction)
+  return await withTimeout(prediction, PREDICTION_TIMEOUT, 'Prediction')
+}
+
+// Blocked if any sampled frame is NSFW, so stop at the first one that is.
+const classifyFrames = async (frames: ClassifierInput[], label: string): Promise<boolean> => {
+  const deadline = Date.now() + ANIMATION_TIMEOUT
+  for (let index = 0; index < frames.length; index++) {
+    if (await predictOne(frames[index], `${label} [frame ${index + 1}/${frames.length}]`)) return true
+    if (Date.now() > deadline) {
+      logger.log(`Animation budget exhausted after ${index + 1} frames for ${label}`)
+      return false
+    }
+  }
+  return false
+}
+
 const classify = async (url: string, label: string): Promise<boolean> => {
   ensureUp()
-  const image = await loadImage(url, label)
 
-  return await enqueue(async () => {
-    // ensureUp() swallows the restart so it can't reject an unrelated caller, which
-    // leaves the model null here. Say which it is: the service worker sends a lost
-    // classification again once the new realm is up, but only this one is worth
-    // sending again.
-    if (restarting) throw new Error(RESTARTING_MESSAGE)
-    if (activeClassifier === null) throw new Error('Model is not loaded')
-    const prediction = activeClassifier.predict(image, label)
-    trackPrediction(activeClassifier, prediction)
-    return await withTimeout(prediction, PREDICTION_TIMEOUT, 'Prediction')
-  })
+  // Only URLs that could hold an animation pay for the second request.
+  const [frames, image] = await Promise.all([
+    looksAnimatable(url) ? decodeAnimationFrames(url, logger) : [],
+    loadImage(url, label).catch((error: unknown) => error as Error)
+  ])
+
+  if (frames.length > 0) return await enqueue(async () => await classifyFrames(frames, label))
+  if (image instanceof Error) throw image
+  return await enqueue(async () => await predictOne(image, label))
 }
 
 chrome.runtime.onMessage.addListener((
