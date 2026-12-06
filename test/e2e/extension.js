@@ -33,10 +33,12 @@ const captureOffscreenLogs = async browser => {
   await session.send('Runtime.enable')
   return {
     lines,
-    waitFor: async (match, timeout = 30000) => {
+    // from: skip lines logged before that index, e.g. lines.length taken before
+    // the action under test.
+    waitFor: async (match, timeout = 30000, from = 0) => {
       const deadline = Date.now() + timeout
       for (;;) {
-        const line = lines.find(l => match.test(l))
+        const line = lines.slice(from).find(l => match.test(l))
         if (line !== undefined) return line
         if (Date.now() > deadline) throw new Error(`No offscreen log matching ${match}. Saw:\n${lines.join('\n')}`)
         await new Promise(resolve => setTimeout(resolve, 100))

@@ -42,8 +42,9 @@ describeGpu('Real GPU', () => {
   // Loading a model logs the backend it landed on, so a live swap each way proves
   // both models run on WebGL instead of falling back to WASM.
   test.each(['MobileNet_v1.2', 'ViT_NSFW_384'])('loads %s on WebGL without a reload', async model => {
+    const from = logs.lines.length
     await updateSettings(global.__BROWSER__, { trainedModel: model })
-    const line = await logs.waitFor(new RegExp(`TFJS backend: \\S+, model: ${model.replace('.', '\\.')}`))
+    const line = await logs.waitFor(new RegExp(`TFJS backend: \\S+, model: ${model.replace('.', '\\.')}`), 30000, from)
     expect(line).toMatch(/TFJS backend: webgl,/)
   })
 

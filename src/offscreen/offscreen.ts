@@ -25,7 +25,7 @@ import { withTimeout } from '../utils/withTimeout'
 import { BinaryClassifier } from './classifiers/BinaryClassifier'
 import { Classifier, ClassifierInput } from './classifiers/Classifier'
 import { NsfwjsClassifier } from './classifiers/NsfwjsClassifier'
-import { looksAnimatable, readFrames } from './frames'
+import { looksAnimatable, readFrames, withFrameSlot } from './frames'
 import { readRestartState, saveRestartState } from './restartState'
 
 const IMAGE_SIZE = 224
@@ -314,25 +314,41 @@ const predictOne = async (frame: ClassifierInput, label: string): Promise<boolea
 }
 
 // Blocked if any sampled frame is NSFW, so stop at the first one that is.
+const BUDGET_EXHAUSTED = 'Animation budget'
+
 const classifyFrames = async (frames: ClassifierInput[], label: string): Promise<boolean> => {
   const deadline = Date.now() + ANIMATION_TIMEOUT
   for (let index = 0; index < frames.length; index++) {
-    if (await predictOne(frames[index], `${label} [frame ${index + 1}/${frames.length}]`)) return true
-    if (Date.now() > deadline) {
-      logger.log(`Animation budget exhausted after ${index + 1} frames for ${label}`)
+    // Each frame gets only what is left of the budget, so slow frames can't
+    // stretch the animation past it and hold the chain.
+    const remaining = deadline - Date.now()
+    try {
+      if (remaining <= 0) throw new Error(BUDGET_EXHAUSTED)
+      const prediction = predictOne(frames[index], `${label} [frame ${index + 1}/${frames.length}]`)
+      if (await withTimeout(prediction, remaining, BUDGET_EXHAUSTED)) return true
+    } catch (error) {
+      if (!(error as Error)?.message?.startsWith(BUDGET_EXHAUSTED)) throw error
+      logger.log(`Animation budget exhausted after ${index} of ${frames.length} frames for ${label}`)
       return false
     }
   }
   return false
 }
 
+const classifyRead = async (url: string, label: string): Promise<boolean | null> =>
+  await withFrameSlot(async () => {
+    const frames = await readFrames(url, IMAGE_SIZE, logger)
+    if (frames === null) return null
+    if (frames.length === 1) return await enqueue(async () => await predictOne(frames[0], label))
+    return await enqueue(async () => await classifyFrames(frames, label))
+  })
+
 const classify = async (url: string, label: string): Promise<boolean> => {
   ensureUp()
 
-  const frames = looksAnimatable(url) ? await readFrames(url, IMAGE_SIZE, logger) : null
-  if (frames !== null) {
-    if (frames.length === 1) return await enqueue(async () => await predictOne(frames[0], label))
-    return await enqueue(async () => await classifyFrames(frames, label))
+  if (looksAnimatable(url)) {
+    const verdict = await classifyRead(url, label)
+    if (verdict !== null) return verdict
   }
 
   const image = await loadImage(url, label)

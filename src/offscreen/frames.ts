@@ -18,7 +18,7 @@ const ANIMATABLE_EXTENSIONS = /\.(gif|webp|avif|apng|png)(?:$|[?#])/i
 
 export const looksAnimatable = (url: string): boolean => {
   if (url.startsWith('blob:')) return true
-  if (url.startsWith('data:')) return ANIMATABLE_TYPES.has(url.slice(5, url.indexOf(';')).toLowerCase())
+  if (url.startsWith('data:')) return ANIMATABLE_TYPES.has(url.slice(5).split(/[;,]/)[0].toLowerCase())
   if (!url.startsWith('http')) return false
   try {
     return ANIMATABLE_EXTENSIONS.test(new URL(url).pathname)
@@ -109,23 +109,13 @@ const toCanvas = (image: CanvasImageSource, size: number): HTMLCanvasElement => 
   return canvas
 }
 
-// Frames are compared at this size: enough to see any real change in content,
-// small enough that reading it back costs nothing next to an inference.
-const THUMBNAIL_SIZE = 16
-// Largest per-channel difference (0-255) any thumbnail pixel may show for two
-// frames to count as the same. A maximum, not a mean, so a change confined to
-// one corner is never averaged away.
+// Largest per-channel difference (0-255) any pixel may show for two frames to
+// count as the same. Compared at the classifier's input size and as a maximum,
+// not a mean, so any change the model could see keeps the frame.
 const SAME_FRAME_TOLERANCE = 4
 
-const thumbnail = (canvas: HTMLCanvasElement): Uint8ClampedArray => {
-  const small = document.createElement('canvas')
-  small.width = THUMBNAIL_SIZE
-  small.height = THUMBNAIL_SIZE
-  const context = small.getContext('2d', { willReadFrequently: true })
-  if (context === null) return new Uint8ClampedArray()
-  context.drawImage(canvas, 0, 0, THUMBNAIL_SIZE, THUMBNAIL_SIZE)
-  return context.getImageData(0, 0, THUMBNAIL_SIZE, THUMBNAIL_SIZE).data
-}
+const pixels = (canvas: HTMLCanvasElement): Uint8ClampedArray =>
+  canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data ?? new Uint8ClampedArray()
 
 export const sameFrame = (a: Uint8ClampedArray, b: Uint8ClampedArray): boolean => {
   if (a.length === 0 || a.length !== b.length) return false
@@ -160,7 +150,7 @@ const decodeAnimation = async (data: ArrayBuffer, type: string, size: number): P
       const { image } = await decoder.decode({ frameIndex })
       try {
         const frame = toCanvas(image, size)
-        const current = thumbnail(frame)
+        const current = pixels(frame)
         if (sameFrame(current, previous)) continue
         frames.push(frame)
         previous = current
@@ -185,44 +175,72 @@ const decodeStill = async (data: ArrayBuffer, type: string | null, size: number)
   }
 }
 
-// Bounds how many responses sit in memory at once. Classification is serialised
-// anyway, so more parallel downloads only add memory, not throughput.
-const MAX_CONCURRENT_READS = 6
-let activeReads = 0
-const waitingReads: Array<() => void> = []
+// Bounds the decoded frames alive at once: a slot is held from the fetch until
+// the frames are classified, so a page full of animations can't pile canvases up
+// behind the serialised model. Classification is serial anyway, so more slots
+// would add memory, not throughput.
+const MAX_FRAME_SLOTS = 6
+// Past this the caller takes the <img> path instead, so slow hosts holding every
+// slot can't push other images toward the content script's 60s reveal deadline.
+const FRAME_SLOT_TIMEOUT = 10000
+let activeSlots = 0
+const waitingSlots: Array<() => void> = []
 
-const withReadSlot = async <T>(read: () => Promise<T>): Promise<T> => {
-  if (activeReads >= MAX_CONCURRENT_READS) await new Promise<void>(resolve => waitingReads.push(resolve))
-  else activeReads++
+const acquireFrameSlot = async (): Promise<boolean> => {
+  if (activeSlots < MAX_FRAME_SLOTS) {
+    activeSlots++
+    return true
+  }
+  return await new Promise<boolean>(resolve => {
+    const grant = (): void => {
+      clearTimeout(timer)
+      resolve(true)
+    }
+    const timer = setTimeout(() => {
+      const index = waitingSlots.indexOf(grant)
+      if (index < 0) return
+      waitingSlots.splice(index, 1)
+      resolve(false)
+    }, FRAME_SLOT_TIMEOUT)
+    waitingSlots.push(grant)
+  })
+}
+
+const releaseFrameSlot = (): void => {
+  const next = waitingSlots.shift()
+  if (next !== undefined) next()
+  else activeSlots--
+}
+
+// null when no slot came free in time.
+export const withFrameSlot = async <T>(work: () => Promise<T>): Promise<T | null> => {
+  if (!(await acquireFrameSlot())) return null
   try {
-    return await read()
+    return await work()
   } finally {
-    const next = waitingReads.shift()
-    if (next !== undefined) next()
-    else activeReads--
+    releaseFrameSlot()
   }
 }
 
 // One request serves both cases: the sampled frames of an animation, or the
 // single frame of a still. null means the bytes couldn't be fetched or decoded
 // here, and the caller falls back to <img>. Never throws.
-export const readFrames = async (url: string, size: number, logger: ILogger): Promise<HTMLCanvasElement[] | null> =>
-  await withReadSlot(async () => {
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) })
-      if (!response.ok) return null
-      const data = await readCapped(response)
-      if (data === null) return null
-      const type = resolveType(response.headers.get('content-type'), new Uint8Array(data, 0, Math.min(16, data.byteLength)))
+export const readFrames = async (url: string, size: number, logger: ILogger): Promise<HTMLCanvasElement[] | null> => {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) })
+    if (!response.ok) return null
+    const data = await readCapped(response)
+    if (data === null) return null
+    const type = resolveType(response.headers.get('content-type'), new Uint8Array(data, 0, Math.min(16, data.byteLength)))
 
-      const frames = type === null ? null : await decodeAnimation(data, type, size)
-      if (frames !== null && frames.length > 0) {
-        if (logger.status) logger.log(`Animated media (${type}), classifying ${frames.length} frames for ${url}`)
-        return frames
-      }
-      return [await decodeStill(data, type, size)]
-    } catch (error) {
-      if (logger.status) logger.log(`Frame read failed for ${url}: ${(error as Error)?.message ?? String(error)}`)
-      return null
+    const frames = type === null ? null : await decodeAnimation(data, type, size)
+    if (frames !== null && frames.length > 0) {
+      if (logger.status) logger.log(`Animated media (${type}), classifying ${frames.length} frames for ${url}`)
+      return frames
     }
-  })
+    return [await decodeStill(data, type, size)]
+  } catch (error) {
+    if (logger.status) logger.log(`Frame read failed for ${url}: ${(error as Error)?.message ?? String(error)}`)
+    return null
+  }
+}

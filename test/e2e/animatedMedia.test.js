@@ -8,9 +8,10 @@ const path = require('path')
 
 const { captureOffscreenLogs, settleImages, updateSettings } = require('./extension')
 
-// Well inside the content script's 60s analysis deadline, so an image that only
-// settled because that deadline fired still fails here.
-const SETTLE_TIMEOUT = 15000
+// CI's swiftshader takes ~5s per ViT inference, so a 3-frame animation needs
+// ~15s. Still inside the content script's 60s analysis deadline, so an image
+// that only settled because that deadline fired fails here.
+const SETTLE_TIMEOUT = 45000
 // fetch (10s) then the <img> fallback (10s) both time out before this settles.
 const STALL_SETTLE_TIMEOUT = 40000
 

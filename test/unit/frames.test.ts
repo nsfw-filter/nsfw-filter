@@ -34,6 +34,8 @@ describe('looksAnimatable', () => {
   test('reads the media type out of a data URL', () => {
     expect(looksAnimatable('data:image/gif;base64,R0lGODlh')).toBe(true)
     expect(looksAnimatable('data:image/jpeg;base64,/9j/4AAQ')).toBe(false)
+    expect(looksAnimatable('data:image/gif,%47%49%46%38')).toBe(true)
+    expect(looksAnimatable('data:image/jpeg,%FF%D8')).toBe(false)
   })
 
   test('always tries blob URLs, whose type the URL never reveals', () => {
@@ -82,7 +84,7 @@ describe('magicType', () => {
 // A skipped frame is never classified, so "same" has to mean the same picture,
 // not a similar one.
 describe('sameFrame', () => {
-  const solid = (value: number): Uint8ClampedArray => new Uint8ClampedArray(16 * 16 * 4).fill(value)
+  const solid = (value: number): Uint8ClampedArray => new Uint8ClampedArray(224 * 224 * 4).fill(value)
 
   test('matches identical frames and encoder noise', () => {
     expect(sameFrame(solid(120), solid(120))).toBe(true)
@@ -91,8 +93,7 @@ describe('sameFrame', () => {
     expect(sameFrame(noisy, solid(120))).toBe(true)
   })
 
-  // One 16x16 thumbnail pixel is about a 14x14 patch of the 224x224 frame.
-  test('tells apart frames that differ in a single small patch', () => {
+  test('tells apart frames that differ in a single pixel', () => {
     const changed = solid(120)
     changed.set([140, 120, 120], 4 * 200)
     expect(sameFrame(changed, solid(120))).toBe(false)
