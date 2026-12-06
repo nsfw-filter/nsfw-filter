@@ -1,13 +1,14 @@
 import { NSFWJS, PredictionType } from 'nsfwjs/core'
 
 import { ILogger } from '../utils/Logger'
+import { ClassifierInput } from '../offscreen/classifiers/Classifier'
 
 export type ModelSettings = {
   filterStrictness: number
 }
 
 type IModel = {
-  predictImage: (image: HTMLImageElement, url: string) => Promise<boolean>
+  predictImage: (image: ClassifierInput, url: string) => Promise<boolean>
   setSettings: (settings: ModelSettings) => void
 }
 
@@ -61,7 +62,7 @@ export class Model implements IModel {
     }
   }
 
-  public async predictImage (image: HTMLImageElement, url: string): Promise<boolean> {
+  public async predictImage (image: ClassifierInput, url: string): Promise<boolean> {
     if (this.logger.status) {
       const start = new Date().getTime()
 

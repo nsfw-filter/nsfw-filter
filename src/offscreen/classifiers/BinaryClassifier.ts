@@ -12,7 +12,7 @@ import { ILogger } from '../../utils/Logger'
 import { TrainedModel } from '../../utils/models'
 import { withTimeout } from '../../utils/withTimeout'
 
-import { Classifier, ClassifierSettings, MODEL_LOAD_TIMEOUT, WARMUP_TIMEOUT } from './Classifier'
+import { Classifier, ClassifierInput, ClassifierSettings, MODEL_LOAD_TIMEOUT, WARMUP_TIMEOUT } from './Classifier'
 
 // Marqo/nsfw-image-detection-384 (ViT-Tiny), converted to a TFJS GraphModel.
 // Binary: the model outputs two logits and class index 0 is NSFW. onnx2tf
@@ -84,7 +84,7 @@ export class BinaryClassifier implements Classifier {
 
   // Returns a scalar tensor = P(NSFW). Everything intermediate is freed by tidy;
   // the returned scalar is the caller's to dispose after reading it.
-  private nsfwProbability (source: HTMLImageElement | HTMLCanvasElement): Tensor {
+  private nsfwProbability (source: ClassifierInput): Tensor {
     return tidy(() => {
       const pixels = browser.fromPixels(source)
       const resized = tfImage.resizeBilinear(pixels, [INPUT_SIZE, INPUT_SIZE])
@@ -94,7 +94,7 @@ export class BinaryClassifier implements Classifier {
     })
   }
 
-  public async predict (image: HTMLImageElement, url: string): Promise<boolean> {
+  public async predict (image: ClassifierInput, url: string): Promise<boolean> {
     if (this.model === null) throw new Error('Model is not loaded')
 
     const prob = this.nsfwProbability(image)
