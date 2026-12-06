@@ -25,7 +25,7 @@ import { withTimeout } from '../utils/withTimeout'
 import { BinaryClassifier } from './classifiers/BinaryClassifier'
 import { Classifier, ClassifierInput } from './classifiers/Classifier'
 import { NsfwjsClassifier } from './classifiers/NsfwjsClassifier'
-import { decodeAnimationFrames, looksAnimatable } from './frames'
+import { looksAnimatable, readFrames } from './frames'
 import { readRestartState, saveRestartState } from './restartState'
 
 const IMAGE_SIZE = 224
@@ -329,14 +329,13 @@ const classifyFrames = async (frames: ClassifierInput[], label: string): Promise
 const classify = async (url: string, label: string): Promise<boolean> => {
   ensureUp()
 
-  // Only URLs that could hold an animation pay for the second request.
-  const [frames, image] = await Promise.all([
-    looksAnimatable(url) ? decodeAnimationFrames(url, logger) : [],
-    loadImage(url, label).catch((error: unknown) => error as Error)
-  ])
+  const frames = looksAnimatable(url) ? await readFrames(url, IMAGE_SIZE, logger) : null
+  if (frames !== null) {
+    if (frames.length === 1) return await enqueue(async () => await predictOne(frames[0], label))
+    return await enqueue(async () => await classifyFrames(frames, label))
+  }
 
-  if (frames.length > 0) return await enqueue(async () => await classifyFrames(frames, label))
-  if (image instanceof Error) throw image
+  const image = await loadImage(url, label)
   return await enqueue(async () => await predictOne(image, label))
 }
 

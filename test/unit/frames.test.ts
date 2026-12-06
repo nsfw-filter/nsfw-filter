@@ -1,9 +1,8 @@
-import { looksAnimatable, magicType, MAX_CLASSIFIED_FRAMES, sampleIndices } from '../../src/offscreen/frames'
+import { looksAnimatable, magicType, MAX_CLASSIFIED_FRAMES, sameFrame, sampleIndices } from '../../src/offscreen/frames'
 
-// looksAnimatable gates whether a URL is worth a second fetch for frame
-// decoding, so it decides which media can be filtered past its first frame at
-// all. Too narrow and animated content slips through; too wide and every image
-// on the page costs an extra request.
+// looksAnimatable decides which URLs are fetched and decoded frame by frame
+// instead of loaded through <img>, so it decides which media can be filtered past
+// its first frame at all. Too narrow and animated content slips through.
 describe('looksAnimatable', () => {
   test.each([
     'https://example.com/cat.gif',
@@ -77,5 +76,29 @@ describe('magicType', () => {
 
   test('returns null for a JPEG', () => {
     expect(magicType(bytes(0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))).toBeNull()
+  })
+})
+
+// A skipped frame is never classified, so "same" has to mean the same picture,
+// not a similar one.
+describe('sameFrame', () => {
+  const solid = (value: number): Uint8ClampedArray => new Uint8ClampedArray(16 * 16 * 4).fill(value)
+
+  test('matches identical frames and encoder noise', () => {
+    expect(sameFrame(solid(120), solid(120))).toBe(true)
+    const noisy = solid(120)
+    for (let i = 0; i < noisy.length; i += 7) noisy[i] = 123
+    expect(sameFrame(noisy, solid(120))).toBe(true)
+  })
+
+  // One 16x16 thumbnail pixel is about a 14x14 patch of the 224x224 frame.
+  test('tells apart frames that differ in a single small patch', () => {
+    const changed = solid(120)
+    changed.set([140, 120, 120], 4 * 200)
+    expect(sameFrame(changed, solid(120))).toBe(false)
+  })
+
+  test('never matches when there is no previous frame', () => {
+    expect(sameFrame(solid(0), new Uint8ClampedArray())).toBe(false)
   })
 })

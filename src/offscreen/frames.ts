@@ -83,7 +83,7 @@ const readCapped = async (response: Response): Promise<ArrayBuffer | null> => {
   return data.buffer
 }
 
-type DecodedImage = CanvasImageSource & { close: () => void, displayWidth: number, displayHeight: number }
+type DecodedImage = CanvasImageSource & { close: () => void }
 type ImageDecoderLike = {
   tracks: { ready: Promise<void>, selectedTrack: { frameCount: number, animated: boolean } | null }
   completed: Promise<void>
@@ -98,61 +98,131 @@ type ImageDecoderConstructor = {
 const getImageDecoder = (): ImageDecoderConstructor | null =>
   (globalThis as unknown as { ImageDecoder?: ImageDecoderConstructor }).ImageDecoder ?? null
 
-const toCanvas = (image: DecodedImage): HTMLCanvasElement => {
+// Same squash a still gets from `new Image(size, size)`, so a frame and a still
+// with identical pixels get identical verdicts. It also keeps eight frames of a
+// 4K animation from holding hundreds of MB.
+const toCanvas = (image: CanvasImageSource, size: number): HTMLCanvasElement => {
   const canvas = document.createElement('canvas')
-  canvas.width = image.displayWidth
-  canvas.height = image.displayHeight
-  canvas.getContext('2d')?.drawImage(image, 0, 0)
+  canvas.width = size
+  canvas.height = size
+  canvas.getContext('2d')?.drawImage(image, 0, 0, size, size)
   return canvas
 }
 
-const decodeSampled = async (decoder: ImageDecoderLike, url: string, type: string, logger: ILogger): Promise<HTMLCanvasElement[]> => {
-  await decoder.tracks.ready
-  await decoder.completed
-  const track = decoder.tracks.selectedTrack
-  if (track === null || !track.animated || track.frameCount <= 1) return []
+// Frames are compared at this size: enough to see any real change in content,
+// small enough that reading it back costs nothing next to an inference.
+const THUMBNAIL_SIZE = 16
+// Largest per-channel difference (0-255) any thumbnail pixel may show for two
+// frames to count as the same. A maximum, not a mean, so a change confined to
+// one corner is never averaged away.
+const SAME_FRAME_TOLERANCE = 4
 
-  // ImageDecoder returns each frame already composited over the ones before it,
-  // and seeks to any index, so only the sampled frames are decoded.
-  const frames: HTMLCanvasElement[] = []
-  for (const frameIndex of sampleIndices(track.frameCount, MAX_CLASSIFIED_FRAMES)) {
-    const { image } = await decoder.decode({ frameIndex })
-    try {
-      frames.push(toCanvas(image))
-    } finally {
-      image.close()
-    }
-  }
-  if (logger.status) logger.log(`Animated media: ${track.frameCount} frames (${type}), classifying ${frames.length} for ${url}`)
-  return frames
+const thumbnail = (canvas: HTMLCanvasElement): Uint8ClampedArray => {
+  const small = document.createElement('canvas')
+  small.width = THUMBNAIL_SIZE
+  small.height = THUMBNAIL_SIZE
+  const context = small.getContext('2d', { willReadFrequently: true })
+  if (context === null) return new Uint8ClampedArray()
+  context.drawImage(canvas, 0, 0, THUMBNAIL_SIZE, THUMBNAIL_SIZE)
+  return context.getImageData(0, 0, THUMBNAIL_SIZE, THUMBNAIL_SIZE).data
 }
 
-// Sampled frames of an animation, or none when `url` isn't animated media this
-// browser can decode. Never throws: no frames sends the caller down the <img> path.
-export const decodeAnimationFrames = async (url: string, logger: ILogger): Promise<HTMLCanvasElement[]> => {
+export const sameFrame = (a: Uint8ClampedArray, b: Uint8ClampedArray): boolean => {
+  if (a.length === 0 || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (Math.abs(a[i] - b[i]) > SAME_FRAME_TOLERANCE) return false
+  }
+  return true
+}
+
+// Sampled frames when the bytes are a multi-frame animation, [] when they're a
+// still this decoder reads, or null when it can't read them at all.
+const decodeAnimation = async (data: ArrayBuffer, type: string, size: number): Promise<HTMLCanvasElement[] | null> => {
   const ImageDecoderCtor = getImageDecoder()
-  if (ImageDecoderCtor === null) return []
+  if (ImageDecoderCtor === null || !(await ImageDecoderCtor.isTypeSupported(type))) return null
 
-  let decoder: ImageDecoderLike | null = null
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const decoder = new ImageDecoderCtor({ data, type })
+  // close() rejects the pending decode, so a decoder that stalls can't hang the caller.
+  const timer = setTimeout(() => decoder.close(), DECODE_TIMEOUT)
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) })
-    if (!response.ok) return []
-    const data = await readCapped(response)
-    if (data === null) return []
-    const type = resolveType(response.headers.get('content-type'), new Uint8Array(data, 0, Math.min(16, data.byteLength)))
-    if (type === null || !(await ImageDecoderCtor.isTypeSupported(type))) return []
+    await decoder.tracks.ready
+    await decoder.completed
+    const track = decoder.tracks.selectedTrack
+    if (track === null || !track.animated || track.frameCount <= 1) return []
 
-    const active = new ImageDecoderCtor({ data, type })
-    decoder = active
-    // close() rejects the pending decode, so a decoder that stalls can't hang the caller.
-    timer = setTimeout(() => active.close(), DECODE_TIMEOUT)
-    return await decodeSampled(active, url, type, logger)
-  } catch (error) {
-    if (logger.status) logger.log(`Frame decode failed for ${url}: ${(error as Error)?.message ?? String(error)}`)
-    return []
+    // ImageDecoder returns each frame already composited over the ones before it,
+    // and seeks to any index, so only the sampled frames are decoded. A frame the
+    // same as the last one kept would get the same verdict, so it costs no
+    // inference: GIFs often hold one picture across many frames.
+    const frames: HTMLCanvasElement[] = []
+    let previous: Uint8ClampedArray = new Uint8ClampedArray()
+    for (const frameIndex of sampleIndices(track.frameCount, MAX_CLASSIFIED_FRAMES)) {
+      const { image } = await decoder.decode({ frameIndex })
+      try {
+        const frame = toCanvas(image, size)
+        const current = thumbnail(frame)
+        if (sameFrame(current, previous)) continue
+        frames.push(frame)
+        previous = current
+      } finally {
+        image.close()
+      }
+    }
+    return frames
   } finally {
     clearTimeout(timer)
-    try { decoder?.close() } catch { /* already closed */ }
+    try { decoder.close() } catch { /* already closed */ }
   }
 }
+
+// createImageBitmap applies EXIF orientation the way <img> does.
+const decodeStill = async (data: ArrayBuffer, type: string | null, size: number): Promise<HTMLCanvasElement> => {
+  const bitmap = await createImageBitmap(new Blob([data], type === null ? {} : { type }))
+  try {
+    return toCanvas(bitmap, size)
+  } finally {
+    bitmap.close()
+  }
+}
+
+// Bounds how many responses sit in memory at once. Classification is serialised
+// anyway, so more parallel downloads only add memory, not throughput.
+const MAX_CONCURRENT_READS = 6
+let activeReads = 0
+const waitingReads: Array<() => void> = []
+
+const withReadSlot = async <T>(read: () => Promise<T>): Promise<T> => {
+  if (activeReads >= MAX_CONCURRENT_READS) await new Promise<void>(resolve => waitingReads.push(resolve))
+  else activeReads++
+  try {
+    return await read()
+  } finally {
+    const next = waitingReads.shift()
+    if (next !== undefined) next()
+    else activeReads--
+  }
+}
+
+// One request serves both cases: the sampled frames of an animation, or the
+// single frame of a still. null means the bytes couldn't be fetched or decoded
+// here, and the caller falls back to <img>. Never throws.
+export const readFrames = async (url: string, size: number, logger: ILogger): Promise<HTMLCanvasElement[] | null> =>
+  await withReadSlot(async () => {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) })
+      if (!response.ok) return null
+      const data = await readCapped(response)
+      if (data === null) return null
+      const type = resolveType(response.headers.get('content-type'), new Uint8Array(data, 0, Math.min(16, data.byteLength)))
+
+      const frames = type === null ? null : await decodeAnimation(data, type, size)
+      if (frames !== null && frames.length > 0) {
+        if (logger.status) logger.log(`Animated media (${type}), classifying ${frames.length} frames for ${url}`)
+        return frames
+      }
+      return [await decodeStill(data, type, size)]
+    } catch (error) {
+      if (logger.status) logger.log(`Frame read failed for ${url}: ${(error as Error)?.message ?? String(error)}`)
+      return null
+    }
+  })
