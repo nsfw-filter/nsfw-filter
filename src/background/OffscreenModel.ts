@@ -2,7 +2,6 @@ import {
   OffscreenClassifyResponse,
   OffscreenRequest
 } from '../utils/messages'
-import { TrainedModel } from '../utils/models'
 
 // Service-worker-side proxy for the model that runs in the offscreen document.
 // It plays the same role the `Model` class did for the queues (`predict` and
@@ -10,7 +9,7 @@ import { TrainedModel } from '../utils/models'
 // can't touch the DOM or run the WebGL/WASM model itself.
 export type IOffscreenModel = {
   predict: (url: string) => Promise<boolean>
-  setSettings: (filterStrictness: number, logging: boolean, trainedModel: TrainedModel) => void
+  setSettings: (filterStrictness: number, logging: boolean) => void
 }
 
 export class OffscreenModel implements IOffscreenModel {
@@ -39,13 +38,12 @@ export class OffscreenModel implements IOffscreenModel {
     })
   }
 
-  public setSettings (filterStrictness: number, logging: boolean, trainedModel: TrainedModel): void {
+  public setSettings (filterStrictness: number, logging: boolean): void {
     const request: OffscreenRequest = {
       target: 'offscreen',
       type: 'SET_SETTINGS',
       filterStrictness,
-      logging,
-      trainedModel
+      logging
     }
 
     chrome.runtime.sendMessage(request, () => {

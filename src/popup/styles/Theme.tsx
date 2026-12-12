@@ -5,8 +5,8 @@ import { ThemeProvider, createGlobalStyle } from 'styled-components'
 
 import { RootState } from '../redux/reducers'
 
-// Paint the popup chrome itself (the window can be taller than the content, e.g.
-// when Advanced is collapsed) so dark mode never leaks the default white page.
+// Paint the popup chrome itself (the window can be taller than the content) so
+// dark mode never leaks the default white page.
 const GlobalStyle = createGlobalStyle`
   /* The popup is a fixed 320px column whose rows are width:100% + padding.
      Without border-box the padding adds outside the 320px, so every padded
@@ -57,6 +57,9 @@ const light = {
   },
   accent: '#6366f1',
   border: '#ececf3',
+  // Card and divider borders are meant to recede; an unchecked checkbox drawn
+  // with them disappears, so empty controls get a stronger outline.
+  controlBorder: '#a3a3b8',
   scrollbar: {
     thumb: '#d4d4e0',
     thumbHover: '#b9b9c9'
@@ -82,6 +85,7 @@ const dark = {
   // Lighter indigo so the accent keeps contrast on the dark background.
   accent: '#818cf8',
   border: '#2c3742',
+  controlBorder: '#6b7886',
   scrollbar: {
     thumb: '#3a4651',
     thumbHover: '#4a5765'
@@ -111,6 +115,9 @@ export const Theme: React.FC<{ children?: React.ReactNode }> = ({ children }) =>
           fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
         },
         components: {
+          Checkbox: {
+            colorBorder: theme.controlBorder
+          },
           Segmented: {
             // Inset the thumb from the track edge; the inter-item gap lives in
             // Production/styles (EffectField).

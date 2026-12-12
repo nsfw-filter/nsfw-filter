@@ -15,6 +15,7 @@ declare module 'styled-components' {
     }
     accent: string
     border: string
+    controlBorder: string
     scrollbar: {
       thumb: string
       thumbHover: string

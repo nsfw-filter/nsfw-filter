@@ -1,16 +1,10 @@
-import { Checkbox, Segmented, Select, Slider, Switch } from 'antd'
-import { ChevronDown, ChevronUp, Contrast, Droplet, EyeOff } from 'lucide-react'
-import React, { useState } from 'react'
+import { Checkbox, Segmented, Slider, Switch } from 'antd'
+import { Contrast, Droplet, EyeOff } from 'lucide-react'
+import React from 'react'
 import { useSelector, useDispatch } from 'react-redux'
 
-import { TRAINED_MODELS, TRAINED_MODEL_DESCRIPTIONS, TRAINED_MODEL_LABELS, TrainedModel } from '../../../utils/models'
 import { setFilterStrictness } from '../../redux/actions/settings'
-import {
-  setTrainedModel,
-  setFilterEffect,
-  toggleEnabled,
-  toggleLogging
-} from '../../redux/actions/settings/index'
+import { setFilterEffect, toggleEnabled, toggleLogging } from '../../redux/actions/settings/index'
 import { RootState } from '../../redux/reducers'
 import { SettingsState } from '../../redux/reducers/settings'
 import { StatisticsState } from '../../redux/reducers/statistics'
@@ -32,22 +26,12 @@ import {
   FieldLabel,
   FieldValue,
   SliderEnds,
-  ManageLink,
-  AdvancedToggle,
-  AdvancedPanel,
-  AdvancedRow
+  ManageLink
 } from './styles'
 
 export const Production: React.FC = () => {
   const dispatch = useDispatch()
-  const [advancedOpen, setAdvancedOpen] = useState(false)
-  const {
-    enabled,
-    filterStrictness,
-    trainedModel,
-    filterEffect,
-    logging
-  } = useSelector<RootState>((state) => state.settings) as SettingsState
+  const { enabled, filterStrictness, filterEffect, logging } = useSelector<RootState>((state) => state.settings) as SettingsState
   const { totalBlocked } = useSelector<RootState>((state) => state.statistics) as StatisticsState
 
   return (
@@ -105,41 +89,9 @@ export const Production: React.FC = () => {
         </ManageLink>
       </Card>
 
-      <div>
-        <AdvancedToggle
-          aria-expanded={advancedOpen}
-          aria-controls="advanced-panel"
-          onClick={() => setAdvancedOpen(open => !open)}
-        >
-          {advancedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          Advanced
-        </AdvancedToggle>
-        {advancedOpen && (
-          <AdvancedPanel id="advanced-panel">
-            <AdvancedRow>
-              <FieldLabel>Filter model</FieldLabel>
-              {/* Descriptions live in the dropdown: a line under the select pushes the
-                  popup past Chrome's 600px cap and adds a scrollbar. */}
-              <Select<TrainedModel>
-                value={trainedModel}
-                style={{ width: 170 }}
-                popupMatchSelectWidth={260}
-                onChange={value => dispatch(setTrainedModel(value))}
-                options={TRAINED_MODELS.map(value => ({ value, label: TRAINED_MODEL_LABELS[value] }))}
-                optionRender={option => (
-                  <div style={{ whiteSpace: 'normal', padding: '2px 0' }}>
-                    <div>{option.label}</div>
-                    <PowerHint>{TRAINED_MODEL_DESCRIPTIONS[option.value as TrainedModel]}</PowerHint>
-                  </div>
-                )}
-              />
-            </AdvancedRow>
-            <Checkbox checked={logging} onChange={() => dispatch(toggleLogging())}>
-              Show logs in browser console
-            </Checkbox>
-          </AdvancedPanel>
-        )}
-      </div>
+      <Checkbox checked={logging} onChange={() => dispatch(toggleLogging())}>
+        Show logs in browser console
+      </Checkbox>
     </Container>
   )
 }

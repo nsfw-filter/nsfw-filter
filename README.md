@@ -7,7 +7,7 @@ A free, open source, and privacy-focused browser extension to block "not safe fo
 
 Images are classified on your device with TensorFlow.js. Nothing is uploaded, and no data leaves your browser.
 
-NSFW Filter ships two models you can switch between in the popup. **Standard** (the default) is our own 11 MB Vision Transformer, trained to block explicit photos and drawings while letting safe anime, art and swimwear through. **Classic** is the original [NSFWJS](https://github.com/infinitered/nsfwjs) MobileNet model.
+NSFW Filter runs our own 11 MB Vision Transformer, trained to block explicit photos and drawings while letting safe anime, art and swimwear through.
 
 Download now for [Google Chrome](https://chrome.google.com/webstore/detail/nsfw-filter/kmgagnlkckiamnenbpigfaljmanlbbhh).
 
@@ -19,7 +19,7 @@ You can install the extension from the [Chrome Web Store](https://chrome.google.
 
 When you load web pages, NSFW Filter will first hide all images and only show those classified as safe.
 
-Click the icon in your extensions tab to open the popup. From there you can turn protection on or off, adjust how strict the filter is, choose how flagged images are handled (blur, grayscale, or hide), pick which model does the classifying, and allow specific sites.
+Click the icon in your extensions tab to open the popup. From there you can turn protection on or off, adjust how strict the filter is, choose how flagged images are handled (blur, grayscale, or hide), and allow specific sites.
 
 ![NSFW Filter popup](demo/images/popup-window.png)
 

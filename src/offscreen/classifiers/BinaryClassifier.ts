@@ -8,7 +8,6 @@ import {
 } from '@tensorflow/tfjs'
 
 import { ILogger } from '../../utils/Logger'
-import { TrainedModel } from '../../utils/models'
 import { withTimeout } from '../../utils/withTimeout'
 
 import { Classifier, ClassifierSettings, MODEL_LOAD_TIMEOUT, WARMUP_TIMEOUT } from './Classifier'
@@ -46,8 +45,6 @@ const fullResolution = (source: HTMLImageElement | HTMLCanvasElement): HTMLCanva
 }
 
 export class BinaryClassifier implements Classifier {
-  public readonly trainedModel: TrainedModel = 'ViT_NSFW_384'
-
   private readonly logger: ILogger
   private model: GraphModel | null = null
   private threshold: number
