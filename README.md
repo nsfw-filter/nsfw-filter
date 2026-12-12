@@ -1,7 +1,7 @@
 # <img src="demo/images/logo-mark.svg" width="34" align="middle" alt=""> NSFW Filter
 
 > [!NOTE]
-> v3.0.0 released! See the release notes here: https://nsfwfilter.com/news/v3.0.0
+> v3.2.0 released with our own model! See the release notes here: https://github.com/nsfw-filter/nsfw-filter/releases/tag/v3.2.0
 
 A free, open source, and privacy-focused browser extension to block "not safe for work" content.
 
