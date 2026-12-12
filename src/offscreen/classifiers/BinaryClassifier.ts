@@ -3,7 +3,6 @@ import {
   GraphModel,
   image as tfImage,
   loadGraphModel,
-  softmax,
   Tensor,
   tidy
 } from '@tensorflow/tfjs'
@@ -13,33 +12,37 @@ import { TrainedModel } from '../../utils/models'
 import { withTimeout } from '../../utils/withTimeout'
 
 import { Classifier, ClassifierSettings, MODEL_LOAD_TIMEOUT, WARMUP_TIMEOUT } from './Classifier'
+import { strictnessToThreshold } from './strictness'
 
-// Marqo/nsfw-image-detection-384 (ViT-Tiny), converted to a TFJS GraphModel.
-// Binary: the model outputs two logits and class index 0 is NSFW. onnx2tf
-// transposed the graph to NHWC, so the input is [1,384,384,3] — exactly what
-// browser.fromPixels produces, no channel/layout juggling needed.
-const MODEL_PATH = '../models/marqo/model.json'
+// NSFW Filter's own ViT-Tiny @384: Marqo/nsfw-image-detection-384 fine-tuned
+// against a much larger teacher (SigLIP2 + FocalNet) and our explicit-only
+// policy, so safe anime and lingerie pass. Exported as a TFJS GraphModel with
+// fp16 weights (11 MB, decisions match fp32 on 41k test images bar 5). onnx2tf
+// transposed the graph to NHWC, so the input is [1,384,384,3], exactly what
+// browser.fromPixels produces. Output is [1,2] logits, index 0 = NSFW.
+const MODEL_PATH = '../models/vit/model.json'
 const INPUT_SIZE = 384
 const NSFW_INDEX = 0
 
-// Marqo's preprocessing: scale to [0,1] then normalize with mean=std=0.5 per
-// channel, i.e. (x/255 - 0.5) / 0.5. These MUST match the values printed by the
-// export (benchmark/ run), or the model sees inputs it was never trained on.
+// (x/255 - 0.5) / 0.5 per channel, as in training. Changing these feeds the
+// model inputs it never saw.
 const NORM_MEAN = 0.5
 const NORM_STD = 0.5
 
-// Map the shared 1..100 strictness slider to a single decision threshold on the
-// NSFW probability. Same direction as the 5-class model: low slider = lenient
-// (high threshold, block only the obvious), high slider = strict (low threshold).
-// Endpoints picked so the default (55) lands near the model's own best-F1 point
-// (~0.52 from the benchmark); calibrated against the converted weights, not the
-// PyTorch numbers, since conversion can shift probabilities slightly.
-const LENIENT_THRESHOLD = 0.98
-const STRICT_THRESHOLD = 0.15
+// The offscreen loader builds `new Image(224, 224)` for MobileNet, and
+// fromPixels honours those attributes, so reading the image directly would
+// shrink it to 224 on a canvas and then blow it back up to 384. Copy it 1:1 at
+// its natural size instead, capped so a huge photo can't exhaust GPU memory.
+const MAX_SOURCE_SIDE = 2048
 
-const strictnessToThreshold = (value: number): number => {
-  const clamped = Math.min(100, Math.max(1, value))
-  return LENIENT_THRESHOLD + ((clamped - 1) / 99) * (STRICT_THRESHOLD - LENIENT_THRESHOLD)
+const fullResolution = (source: HTMLImageElement | HTMLCanvasElement): HTMLCanvasElement => {
+  if (source instanceof HTMLCanvasElement) return source
+  const scale = Math.min(1, MAX_SOURCE_SIDE / Math.max(source.naturalWidth, source.naturalHeight, 1))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(source.naturalWidth * scale))
+  canvas.height = Math.max(1, Math.round(source.naturalHeight * scale))
+  canvas.getContext('2d')?.drawImage(source, 0, 0, canvas.width, canvas.height)
+  return canvas
 }
 
 export class BinaryClassifier implements Classifier {
@@ -69,7 +72,7 @@ export class BinaryClassifier implements Classifier {
       const canvas = document.createElement('canvas')
       canvas.width = INPUT_SIZE
       canvas.height = INPUT_SIZE
-      const prob = this.nsfwProbability(canvas)
+      const prob = this.nsfwLogOdds(canvas)
       try {
         await withTimeout(prob.data(), WARMUP_TIMEOUT, 'Model warm-up')
       } finally {
@@ -82,32 +85,36 @@ export class BinaryClassifier implements Classifier {
     }
   }
 
-  // Returns a scalar tensor = P(NSFW). Everything intermediate is freed by tidy;
-  // the returned scalar is the caller's to dispose after reading it.
-  private nsfwProbability (source: HTMLImageElement | HTMLCanvasElement): Tensor {
+  // Returns a scalar tensor = log(P(NSFW) / P(SFW)), the logit difference, which
+  // stays precise where softmax would round to 0. Intermediates are freed by
+  // tidy; the returned scalar is the caller's to dispose after reading it.
+  private nsfwLogOdds (source: HTMLImageElement | HTMLCanvasElement): Tensor {
     return tidy(() => {
-      const pixels = browser.fromPixels(source)
-      const resized = tfImage.resizeBilinear(pixels, [INPUT_SIZE, INPUT_SIZE])
+      const pixels = browser.fromPixels(fullResolution(source))
+      // halfPixelCenters matches torch's align_corners=False, which the
+      // thresholds in ./strictness were measured with.
+      const resized = tfImage.resizeBilinear(pixels, [INPUT_SIZE, INPUT_SIZE], false, true)
       const normalized = resized.toFloat().div(255).sub(NORM_MEAN).div(NORM_STD).expandDims(0)
       const logits = this.model?.predict(normalized) as Tensor
-      return softmax(logits).reshape([2]).slice([NSFW_INDEX], [1]).reshape([])
+      const pair = logits.reshape([2])
+      return pair.slice([NSFW_INDEX], [1]).sub(pair.slice([1 - NSFW_INDEX], [1])).reshape([])
     })
   }
 
   public async predict (image: HTMLImageElement, url: string): Promise<boolean> {
     if (this.model === null) throw new Error('Model is not loaded')
 
-    const prob = this.nsfwProbability(image)
-    let probability: number
+    const score = this.nsfwLogOdds(image)
+    let logOdds: number
     try {
-      [probability] = await prob.data()
+      [logOdds] = await score.data()
     } finally {
-      prob.dispose()
+      score.dispose()
     }
 
-    const result = probability >= this.threshold
+    const result = logOdds >= this.threshold
     if (this.logger.status) {
-      this.logger.log(`IMG prediction (ViT) is NSFW ${probability.toFixed(4)} (>= ${this.threshold.toFixed(4)} = ${result}) for ${url}`)
+      this.logger.log(`IMG prediction (ViT) NSFW log-odds ${logOdds.toFixed(3)} (>= ${this.threshold.toFixed(3)} = ${result}) for ${url}`)
     }
     return result
   }

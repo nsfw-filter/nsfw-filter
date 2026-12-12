@@ -7,7 +7,7 @@ A free, open source, and privacy-focused browser extension to block "not safe fo
 
 Images are classified on your device with TensorFlow.js. Nothing is uploaded, and no data leaves your browser.
 
-NSFW Filter ships two models you can switch between in the popup: a small, accurate Vision Transformer (ViT-384) that classifies images as safe or not safe (the default), and the original [NSFWJS](https://github.com/infinitered/nsfwjs) MobileNet model.
+NSFW Filter ships two models you can switch between in the popup. **Standard** (the default) is our own 11 MB Vision Transformer, trained to block explicit photos and drawings while letting safe anime, art and swimwear through. **Classic** is the original [NSFWJS](https://github.com/infinitered/nsfwjs) MobileNet model.
 
 Download now for [Google Chrome](https://chrome.google.com/webstore/detail/nsfw-filter/kmgagnlkckiamnenbpigfaljmanlbbhh).
 

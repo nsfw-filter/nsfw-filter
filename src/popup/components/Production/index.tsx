@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp, Contrast, Droplet, EyeOff } from 'lucide-react'
 import React, { useState } from 'react'
 import { useSelector, useDispatch } from 'react-redux'
 
-import { TRAINED_MODELS, TRAINED_MODEL_LABELS, TrainedModel } from '../../../utils/models'
+import { TRAINED_MODELS, TRAINED_MODEL_DESCRIPTIONS, TRAINED_MODEL_LABELS, TrainedModel } from '../../../utils/models'
 import { setFilterStrictness } from '../../redux/actions/settings'
 import {
   setTrainedModel,
@@ -69,7 +69,7 @@ export const Production: React.FC = () => {
         <Field>
           <FieldHead>
             <FieldLabel>Filter strictness</FieldLabel>
-            <FieldValue>{filterStrictness}%</FieldValue>
+            <FieldValue>{filterStrictness}</FieldValue>
           </FieldHead>
           <Slider
             min={1}
@@ -116,15 +116,18 @@ export const Production: React.FC = () => {
         </AdvancedToggle>
         {advancedOpen && (
           <AdvancedPanel id="advanced-panel">
-            <AdvancedRow>
-              <FieldLabel>Trained model</FieldLabel>
-              <Select<TrainedModel>
-                value={trainedModel}
-                style={{ width: 170 }}
-                onChange={value => dispatch(setTrainedModel(value))}
-                options={TRAINED_MODELS.map(value => ({ value, label: TRAINED_MODEL_LABELS[value] }))}
-              />
-            </AdvancedRow>
+            <div>
+              <AdvancedRow>
+                <FieldLabel>Filter model</FieldLabel>
+                <Select<TrainedModel>
+                  value={trainedModel}
+                  style={{ width: 170 }}
+                  onChange={value => dispatch(setTrainedModel(value))}
+                  options={TRAINED_MODELS.map(value => ({ value, label: TRAINED_MODEL_LABELS[value] }))}
+                />
+              </AdvancedRow>
+              <PowerHint as="p" style={{ margin: '6px 0 0' }}>{TRAINED_MODEL_DESCRIPTIONS[trainedModel]}</PowerHint>
+            </div>
             <Checkbox checked={logging} onChange={() => dispatch(toggleLogging())}>
               Show logs in browser console
             </Checkbox>
