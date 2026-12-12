@@ -1,11 +1,9 @@
 
-import { DEFAULT_TRAINED_MODEL, isTrainedModel, TrainedModel } from '../../../utils/models'
 import { SettingsActionTypes } from '../actions/settings'
 import {
   TOGGLE_LOGGING,
   TOGGLE_ENABLED,
   SET_FILTER_EFFECT,
-  SET_TRAINED_MODEL,
   SET_FILTER_STRICTNESS,
   SET_WEBSITE_LIST
 } from '../actions/settings/settingsTypes'
@@ -14,7 +12,6 @@ export type SettingsState = {
   enabled: boolean
   logging: boolean
   filterEffect: 'hide' | 'blur' | 'grayscale'
-  trainedModel: TrainedModel
   filterStrictness: number
   websites: string[]
 }
@@ -23,7 +20,6 @@ const initialState: SettingsState = {
   enabled: true,
   logging: process.env.NODE_ENV === 'development',
   filterEffect: 'blur',
-  trainedModel: DEFAULT_TRAINED_MODEL,
   filterStrictness: 55,
   websites: []
 }
@@ -35,10 +31,7 @@ export function settings (state = initialState, action: SettingsActionTypes): Se
   // disables filtering after an upgrade. Only allocate when a key is actually
   // missing, so unrelated actions keep the same `settings` reference.
   const hydrated = (state as Partial<SettingsState>).enabled !== undefined
-  let s = hydrated ? state : { ...initialState, ...state }
-  // A model removed in a later version (or a downgrade) would leave an id the
-  // offscreen document can't load; reset it so classification never wedges.
-  if (!isTrainedModel(s.trainedModel)) s = { ...s, trainedModel: DEFAULT_TRAINED_MODEL }
+  const s = hydrated ? state : { ...initialState, ...state }
   switch (action.type) {
     case TOGGLE_ENABLED:
       return { ...s, enabled: !s.enabled }
@@ -46,8 +39,6 @@ export function settings (state = initialState, action: SettingsActionTypes): Se
       return { ...s, logging: !s.logging }
     case SET_FILTER_EFFECT:
       return { ...s, filterEffect: action.payload.filterEffect }
-    case SET_TRAINED_MODEL:
-      return { ...s, trainedModel: action.payload.trainedModel }
     case SET_FILTER_STRICTNESS:
       return { ...s, filterStrictness: action.payload.filterStrictness }
     case SET_WEBSITE_LIST:

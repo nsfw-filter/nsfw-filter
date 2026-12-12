@@ -54,24 +54,12 @@ describe('Popup layout', () => {
   test('key controls and links render in full', async () => {
     await open()
     const text = await page.evaluate(() => document.getElementById('popup').textContent)
-    for (const label of ['NSFW', 'Filter', 'Blur', 'Hide', 'Star on GitHub', 'Sponsor on Patreon']) {
+    for (const label of ['NSFW', 'Filter', 'Blur', 'Hide', 'Show logs in browser console', 'Star on GitHub', 'Sponsor on Patreon']) {
       expect(text).toContain(label)
     }
     // "Grayscale" is shortened to "Gray" so it fits its third of the block
     // control; the full word would ellipsis to "Gra...".
     expect(text).toContain('Gray')
-  })
-
-  test('Advanced panel controls render in full when expanded', async () => {
-    await open()
-    await page.evaluate(() => {
-      document.querySelector('button[aria-controls="advanced-panel"]').click()
-    })
-    await settle(300)
-    const text = await page.evaluate(() => document.getElementById('popup').textContent)
-    expect(text).toContain('Trained model')
-    expect(text).toContain('Show logs in browser console')
-    expect(await measureOverflow(page)).toEqual([])
   })
 
   test('stays within the column after toggling dark mode', async () => {

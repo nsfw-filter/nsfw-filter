@@ -29,7 +29,7 @@ describeGpu('Real GPU', () => {
   })
 
   afterAll(async () => {
-    await updateSettings(global.__BROWSER__, { logging: false, trainedModel: 'ViT_NSFW_384' })
+    await updateSettings(global.__BROWSER__, { logging: false })
     await logs.stop()
   })
 
@@ -39,13 +39,18 @@ describeGpu('Real GPU', () => {
     expect(renderer).not.toMatch(/SwiftShader|llvmpipe|Software/i)
   })
 
-  // Loading a model logs the backend it landed on, so a live swap each way proves
-  // both models run on WebGL instead of falling back to WASM.
-  test.each(['MobileNet_v1.2', 'ViT_NSFW_384'])('loads %s on WebGL without a reload', async model => {
-    const from = logs.lines.length
-    await updateSettings(global.__BROWSER__, { trainedModel: model })
-    const line = await logs.waitFor(new RegExp(`TFJS backend: \\S+, model: ${model.replace('.', '\\.')}`), 30000, from)
-    expect(line).toMatch(/TFJS backend: webgl,/)
+  // A model that can't run on WebGL restarts the document onto WASM, so after a
+  // classification the live engine says which one the model actually runs on.
+  test('runs the model on WebGL', async () => {
+    const page = await global.__BROWSER__.newPage()
+    try {
+      await page.goto(`${global.__BASE_URL__}blank.html`, { waitUntil: 'domcontentloaded' })
+      const { results } = await settleImages(page, [`${global.__BASE_URL__}icon.png?webgl=${Date.now()}`], 30000)
+      expect(results[0].status).toBe('sfw')
+    } finally {
+      await page.close()
+    }
+    expect(await evaluateInOffscreen(global.__BROWSER__, 'globalThis._tfengine?.backendName ?? null')).toBe('webgl')
   })
 
   test('a busy page of animations and stills settles quickly', async () => {

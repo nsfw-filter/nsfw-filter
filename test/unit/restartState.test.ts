@@ -22,7 +22,7 @@ const logger = new Logger()
 describe('offscreen => restartState', () => {
   test('Should round-trip the settings a restart has to carry over', () => {
     const storage = memoryStorage()
-    const state = { filterStrictness: 42, trainedModel: 'ViT_NSFW_384' as const, logging: true }
+    const state = { filterStrictness: 42, logging: true }
 
     saveRestartState(storage, state)
 

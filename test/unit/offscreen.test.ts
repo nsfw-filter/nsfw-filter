@@ -2,17 +2,15 @@
  * @jest-environment jsdom
  */
 
-// Drives the real offscreen orchestration -- the message listener, the op chain,
-// and switchTo -- against a stubbed tfjs and stubbed classifiers. Nothing here
-// tests inference; it tests what happens to a model when a prediction never
-// comes back.
+// Drives the real offscreen orchestration (the message listener, the op chain and
+// the WASM restart) against a stubbed tfjs and a stubbed classifier. Nothing here
+// tests inference.
 
 import { OffscreenClassifyResponse, OffscreenRequest, RESTARTING_MESSAGE } from '../../src/utils/messages'
 import { RESTART_KEY, RestartState } from '../../src/offscreen/restartState'
-import { TrainedModel } from '../../src/utils/models'
 
 type FakeClassifier = {
-  trainedModel: TrainedModel
+  settings: { filterStrictness: number }
   load: jest.Mock
   predict: jest.Mock
   setSettings: jest.Mock
@@ -21,6 +19,8 @@ type FakeClassifier = {
 
 type Registry = {
   created: FakeClassifier[]
+  // What load() resolves to; false is a model that can't warm up.
+  warm: boolean
   // Urls whose prediction hangs until settle() is called for them.
   stuck: Set<string>
   settle: (url: string) => void
@@ -30,14 +30,15 @@ const holding = new Map<string, (result: boolean) => void>()
 
 const mockRegistry: Registry = {
   created: [],
+  warm: true,
   stuck: new Set(),
   settle: (url: string) => { holding.get(url)?.(false); holding.delete(url) }
 }
 
-const makeClassifier = (trainedModel: TrainedModel): FakeClassifier => {
+const makeClassifier = (settings: { filterStrictness: number }): FakeClassifier => {
   const classifier: FakeClassifier = {
-    trainedModel,
-    load: jest.fn(async () => true),
+    settings,
+    load: jest.fn(async () => mockRegistry.warm),
     predict: jest.fn(async (_image: unknown, url: string) => await new Promise<boolean>(resolve => {
       if (!mockRegistry.stuck.has(url)) resolve(false)
       else holding.set(url, resolve)
@@ -50,13 +51,16 @@ const makeClassifier = (trainedModel: TrainedModel): FakeClassifier => {
   return classifier
 }
 
+// Outside the factory so a test can read it: isolateModules gives every load of
+// offscreen.ts its own copy of the mocked module.
+const mockTf = { backend: '' }
+
 jest.mock('@tensorflow/tfjs', () => {
-  let backend = ''
   return {
     enableProdMode: jest.fn(),
     env: () => ({ set: jest.fn() }),
-    getBackend: () => backend,
-    setBackend: jest.fn(async (name: string) => { backend = name; return true }),
+    getBackend: () => mockTf.backend,
+    setBackend: jest.fn(async (name: string) => { mockTf.backend = name; return true }),
     tensor1d: () => ({ square: () => ({ data: async () => [1], dispose: jest.fn() }) }),
     tidy: (fn: () => unknown) => fn()
   }
@@ -65,11 +69,8 @@ jest.mock('@tensorflow/tfjs', () => {
 jest.mock('@tensorflow/tfjs-backend-wasm', () => ({ setWasmPaths: jest.fn() }))
 
 jest.mock('../../src/offscreen/classifiers/BinaryClassifier', () => ({
-  BinaryClassifier: jest.fn(() => makeClassifier('ViT_NSFW_384'))
-}))
-
-jest.mock('../../src/offscreen/classifiers/NsfwjsClassifier', () => ({
-  NsfwjsClassifier: jest.fn(() => makeClassifier('MobileNet_v1.2'))
+  INPUT_SIZE: 384,
+  BinaryClassifier: jest.fn((_logger: unknown, settings: { filterStrictness: number }) => makeClassifier(settings))
 }))
 
 type Listener = (
@@ -103,8 +104,8 @@ const classify = async (url: string): Promise<OffscreenClassifyResponse> => {
 }
 
 // SET_SETTINGS never answers, so drive the listener and let the timers run.
-const setModel = (trainedModel: TrainedModel): void => {
-  listener({ target: 'offscreen', type: 'SET_SETTINGS', filterStrictness: 55, logging: false, trainedModel }, null, () => undefined)
+const setSettings = (filterStrictness: number, logging = false): void => {
+  listener({ target: 'offscreen', type: 'SET_SETTINGS', filterStrictness, logging }, null, () => undefined)
 }
 
 const savedRestartState = (): RestartState | null => {
@@ -116,6 +117,8 @@ describe('offscreen => model lifecycle', () => {
   beforeEach(() => {
     jest.useFakeTimers()
     mockRegistry.created = []
+    mockRegistry.warm = true
+    mockTf.backend = ''
     mockRegistry.stuck = new Set()
     holding.clear()
     sessionStorage.clear()
@@ -145,96 +148,58 @@ describe('offscreen => model lifecycle', () => {
     consoleError.mockRestore()
   })
 
-  it('Should dispose the model it replaces once its predictions have settled', async () => {
+  it('Should apply a new strictness to the loaded model without reloading it', async () => {
     loadOffscreen()
 
     const answer = classify('https://example.com/a.jpg')
     await jest.advanceTimersByTimeAsync(100)
     expect(await answer).toEqual({ result: false })
 
-    setModel('MobileNet_v1.2')
+    setSettings(80)
     await jest.advanceTimersByTimeAsync(100)
 
-    expect(mockRegistry.created.map(c => c.trainedModel)).toEqual(['ViT_NSFW_384', 'MobileNet_v1.2'])
-    expect(mockRegistry.created[0].dispose).toHaveBeenCalled()
-    expect(reloads()).toBe(0)
-  })
-
-  it('Should restart the realm rather than dispose a model still running a prediction', async () => {
-    mockRegistry.stuck.add('https://example.com/stuck.jpg')
-    loadOffscreen()
-
-    const answer = classify('https://example.com/stuck.jpg')
-    await jest.advanceTimersByTimeAsync(10000)
-    expect(await answer).toEqual({ result: false, error: 'Prediction timed out after 10000ms' })
-
-    setModel('MobileNet_v1.2')
-    await jest.advanceTimersByTimeAsync(30000)
-
-    expect(mockRegistry.created[0].dispose).not.toHaveBeenCalled()
-    // The replacement must not load in a realm that is going away.
     expect(mockRegistry.created).toHaveLength(1)
-    expect(reloads()).toBe(1)
-    expect(savedRestartState()).toEqual({
-      filterStrictness: 55,
-      trainedModel: 'MobileNet_v1.2',
-      logging: false
-    })
+    expect(mockRegistry.created[0].setSettings).toHaveBeenCalledWith({ filterStrictness: 80 })
+    expect(mockRegistry.created[0].dispose).not.toHaveBeenCalled()
   })
 
-  it('Should tell a classification queued behind the restart that the realm is going away', async () => {
+  it('Should keep classifying after a prediction that never comes back', async () => {
     mockRegistry.stuck.add('https://example.com/stuck.jpg')
     loadOffscreen()
 
     const stuck = classify('https://example.com/stuck.jpg')
-    await jest.advanceTimersByTimeAsync(10000)
-    await stuck
-
-    setModel('MobileNet_v1.2')
-    // Queued while the switch is still waiting, so it reaches the chain after the
-    // restart rather than being admitted afterwards.
-    const answer = classify('https://example.com/next.jpg')
-    await jest.advanceTimersByTimeAsync(30100)
-    expect(await answer).toEqual({ result: false, error: RESTARTING_MESSAGE })
-  })
-
-  it('Should dispose a model whose prediction settles after its own timeout', async () => {
-    mockRegistry.stuck.add('https://example.com/slow.jpg')
-    loadOffscreen()
-
-    const stuck = classify('https://example.com/slow.jpg')
     await jest.advanceTimersByTimeAsync(10000)
     expect(await stuck).toEqual({ result: false, error: 'Prediction timed out after 10000ms' })
 
-    setModel('MobileNet_v1.2')
-    await jest.advanceTimersByTimeAsync(5000)
-    // The image was slow, not lost: the model goes quiet inside the disposal wait.
-    mockRegistry.settle('https://example.com/slow.jpg')
-    await jest.advanceTimersByTimeAsync(100)
-
-    expect(reloads()).toBe(0)
-    expect(mockRegistry.created[0].dispose).toHaveBeenCalled()
-    expect(mockRegistry.created.map(c => c.trainedModel)).toEqual(['ViT_NSFW_384', 'MobileNet_v1.2'])
-  })
-
-  it('Should wait on an older prediction still running behind a settled newer one', async () => {
-    mockRegistry.stuck.add('https://example.com/stuck.jpg')
-    loadOffscreen()
-
-    const stuck = classify('https://example.com/stuck.jpg')
-    await jest.advanceTimersByTimeAsync(10000)
-    await stuck
-
-    // A second image answers normally on the same model. Tracking only the newest
-    // prediction would read that as the model being idle.
     const next = classify('https://example.com/next.jpg')
     await jest.advanceTimersByTimeAsync(100)
     expect(await next).toEqual({ result: false })
+    expect(reloads()).toBe(0)
+  })
 
-    setModel('MobileNet_v1.2')
-    await jest.advanceTimersByTimeAsync(30100)
+  it('Should restart on WASM with the pushed settings when WebGL cannot run the model', async () => {
+    mockRegistry.warm = false
+    loadOffscreen()
 
-    expect(mockRegistry.created[0].dispose).not.toHaveBeenCalled()
+    setSettings(70, true)
+    const answer = classify('https://example.com/a.jpg')
+    await jest.advanceTimersByTimeAsync(100)
+
+    expect(await answer).toEqual({ result: false, error: RESTARTING_MESSAGE })
     expect(reloads()).toBe(1)
+    expect(savedRestartState()).toEqual({ filterStrictness: 70, logging: true })
+  })
+
+  it('Should come back up on WASM with the settings the restart carried over', async () => {
+    sessionStorage.setItem(RESTART_KEY, JSON.stringify({ filterStrictness: 42, logging: false }))
+    loadOffscreen()
+
+    const answer = classify('https://example.com/a.jpg')
+    await jest.advanceTimersByTimeAsync(100)
+
+    expect(await answer).toEqual({ result: false })
+    expect(mockTf.backend).toBe('wasm')
+    expect(mockRegistry.created[0].settings).toEqual({ filterStrictness: 42 })
+    expect(reloads()).toBe(0)
   })
 })

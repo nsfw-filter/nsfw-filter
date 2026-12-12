@@ -1,5 +1,4 @@
 import { ILogger } from '../utils/Logger'
-import { TrainedModel } from '../utils/models'
 
 // The offscreen document cannot switch the TensorFlow.js backend in place, so it
 // reloads itself onto WASM instead (see restartRealm in offscreen.ts). The
@@ -10,7 +9,6 @@ export const RESTART_KEY = 'nsfw-filter-restart'
 
 export type RestartState = {
   filterStrictness: number
-  trainedModel: TrainedModel
   logging: boolean
 }
 

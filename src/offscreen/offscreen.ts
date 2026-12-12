@@ -6,9 +6,8 @@
 // available. trySetWebglBackend() and setWasmBackend() cover the CSP details, and
 // restartRealm() covers why the fallback reloads the document.
 //
-// This file owns the shared tfjs backend and serializes work; the actual model
-// (weights, preprocessing, decision) lives behind a Classifier so the user can
-// switch between models. Switching disposes one Classifier and loads another.
+// This file owns the tfjs backend and serializes work; the model itself
+// (weights, preprocessing, decision) lives in BinaryClassifier.
 
 import { enableProdMode, env as tfEnv, getBackend, setBackend, tensor1d, tidy } from '@tensorflow/tfjs'
 import { setWasmPaths } from '@tensorflow/tfjs-backend-wasm'
@@ -19,16 +18,13 @@ import {
   OffscreenRequest,
   RESTARTING_MESSAGE
 } from '../utils/messages'
-import { DEFAULT_TRAINED_MODEL, TrainedModel } from '../utils/models'
 import { withTimeout } from '../utils/withTimeout'
 
-import { BinaryClassifier } from './classifiers/BinaryClassifier'
+import { BinaryClassifier, INPUT_SIZE } from './classifiers/BinaryClassifier'
 import { Classifier, ClassifierInput } from './classifiers/Classifier'
-import { NsfwjsClassifier } from './classifiers/NsfwjsClassifier'
 import { looksAnimatable, readFrames, withFrameSlot } from './frames'
 import { readRestartState, saveRestartState } from './restartState'
 
-const IMAGE_SIZE = 224
 // The offscreen document fetches the image again, CORS-anonymous so it can read
 // the pixels. 1s came from Manifest V2, where two loads ran at a time and a stuck
 // one starved the other slot; MV3 loads them in parallel, so a budget that tight
@@ -134,7 +130,6 @@ const restartRealm = (): never => {
   restarting = true
   saveRestartState(sessionStorage, {
     filterStrictness: pendingStrictness,
-    trainedModel: pendingModelId,
     logging: pendingLogging
   })
   location.reload()
@@ -147,16 +142,12 @@ const restartRealm = (): never => {
 let activeClassifier: Classifier | null = null
 let bringingUp = false
 let pendingStrictness = restartState?.filterStrictness ?? DEFAULT_FILTER_STRICTNESS
-let pendingModelId: TrainedModel = restartState?.trainedModel ?? DEFAULT_TRAINED_MODEL
 let pendingLogging = restartState?.logging ?? false
 
 if (pendingLogging) logger.enable()
 
-// Serialise predictions AND model switches on one chain so a switch never
-// disposes a model out from under an in-flight prediction. The chain orders the
-// queued operations, not the inference underneath one that has already timed
-// out; switchTo waits that out separately. Image *loading* still runs in
-// parallel; it happens before joining here.
+// Serialise bring-up and predictions on one chain (model concurrency = 1).
+// Image *loading* still runs in parallel; it happens before joining here.
 let opChain: Promise<unknown> = Promise.resolve()
 
 const enqueue = async <T>(op: () => Promise<T>): Promise<T> => {
@@ -165,43 +156,19 @@ const enqueue = async <T>(op: () => Promise<T>): Promise<T> => {
   return await run
 }
 
-// A prediction that exceeds PREDICTION_TIMEOUT rejects and frees the chain (so
-// one stuck image can't wedge the rest), but the underlying predict() may still
-// be running against the model. Hold every one that hasn't settled, per classifier,
-// so a switch waits out the model it is about to dispose and no other. Keeping only
-// the newest would miss an older one still running behind it; keeping one set for
-// the whole realm would make a single stalled prediction delay every later switch.
-const inFlightPredictions = new WeakMap<Classifier, Set<Promise<unknown>>>()
+const createClassifier = (): Classifier =>
+  new BinaryClassifier(logger, { filterStrictness: pendingStrictness })
 
-// How long a switch waits for the model it is replacing to go quiet.
-const DISPOSE_WAIT_TIMEOUT = 30000
-
-const trackPrediction = (classifier: Classifier, prediction: Promise<unknown>): void => {
-  const settled = prediction.catch(() => undefined)
-  const pending = inFlightPredictions.get(classifier) ?? new Set<Promise<unknown>>()
-  inFlightPredictions.set(classifier, pending)
-  pending.add(settled)
-  void settled.finally(() => pending.delete(settled))
-}
-
-const createClassifier = (id: TrainedModel): Classifier => {
-  const settings = { filterStrictness: pendingStrictness }
-  if (id === 'ViT_NSFW_384') return new BinaryClassifier(logger, settings)
-  return new NsfwjsClassifier(logger, settings)
-}
-
-// Load a model on the current backend, retrying as the single-model version did.
-// A model that can't come up on WebGL restarts the document on WASM instead.
-const bringUpClassifier = async (id: TrainedModel): Promise<Classifier> => {
+// Load the model on the current backend, with retries. A model that can't come
+// up on WebGL restarts the document on WASM instead.
+const bringUpClassifier = async (): Promise<Classifier> => {
   await ensureBackend()
 
   let attempts = 0
   while (true) {
     try {
-      const classifier = createClassifier(id)
-      // Warm up on every backend so a model that can't run is never accepted. On
-      // WASM the failure has to throw, so bringUpOrFallback tries the default
-      // model instead.
+      const classifier = createClassifier()
+      // Warm up on every backend so a model that can't run is never accepted.
       const ok = await classifier.load(true)
       if (!ok && currentBackend === 'webgl') {
         logger.log('WebGL cannot run the model; restarting the offscreen document on WASM')
@@ -211,7 +178,7 @@ const bringUpClassifier = async (id: TrainedModel): Promise<Classifier> => {
         classifier.dispose()
         throw new Error('Model warm-up failed')
       }
-      logger.log(`TFJS backend: ${currentBackend}, model: ${id}`)
+      logger.log(`TFJS backend: ${currentBackend}`)
       return classifier
     } catch (error) {
       // A restart is already scheduled; retrying would reload the model on the
@@ -231,19 +198,6 @@ const bringUpClassifier = async (id: TrainedModel): Promise<Classifier> => {
   }
 }
 
-// Never leave the document with no usable model: if the requested model can't
-// load, fall back to the default rather than wedging every page's images hidden.
-const bringUpOrFallback = async (id: TrainedModel): Promise<Classifier> => {
-  try {
-    return await bringUpClassifier(id)
-  } catch (error) {
-    if (restarting || id === DEFAULT_TRAINED_MODEL) throw error
-    logger.error(error as Error)
-    logger.log(`Model ${id} failed to load; falling back to ${DEFAULT_TRAINED_MODEL}`)
-    return await bringUpClassifier(DEFAULT_TRAINED_MODEL)
-  }
-}
-
 // Lazily bring up the model the first time it's needed (first settings push or
 // first image). The background pushes settings on every worker start, so this
 // still pre-warms before the first page image in practice.
@@ -252,7 +206,7 @@ const ensureUp = (): void => {
   bringingUp = true
   enqueue(async () => {
     try {
-      activeClassifier = await bringUpOrFallback(pendingModelId)
+      activeClassifier = await bringUpClassifier()
     } catch (error) {
       bringingUp = false // allow a later event to retry from scratch
       throw error
@@ -260,37 +214,8 @@ const ensureUp = (): void => {
   }).catch(() => undefined)
 }
 
-// Dispose the old model before loading the new one, so the two are never both
-// resident.
-const switchTo = async (id: TrainedModel): Promise<void> => {
-  const previous = activeClassifier
-  activeClassifier = null
-  // A timed-out prediction may still be running on `previous`; let it settle so we
-  // never free tensors an inference is still reading.
-  const pending = previous === null ? [] : inFlightPredictions.get(previous) ?? []
-  const quiet = await withTimeout(Promise.all(pending), DISPOSE_WAIT_TIMEOUT, 'Pending predictions')
-    .then(() => true)
-    .catch(() => false)
-
-  // Neither option is safe here: disposing frees tensors an inference may still be
-  // reading, and keeping the model leaves one nothing will ever dispose. Drop the
-  // realm instead, which releases both, and let the service worker send the
-  // classifications lost with it again.
-  if (!quiet) {
-    logger.log('A prediction is still running long after its timeout; restarting the offscreen document')
-    restartRealm()
-  }
-  previous?.dispose()
-  try {
-    activeClassifier = await bringUpOrFallback(id)
-  } catch (error) {
-    bringingUp = false // both the target and the default failed; let a retry rebuild
-    throw error
-  }
-}
-
 const loadImage = async (url: string, label: string): Promise<HTMLImageElement> => {
-  const image: HTMLImageElement = new Image(IMAGE_SIZE, IMAGE_SIZE)
+  const image: HTMLImageElement = new Image()
 
   return await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`Image load timeout ${label}`)), LOADING_TIMEOUT)
@@ -308,9 +233,7 @@ const predictOne = async (frame: ClassifierInput, label: string): Promise<boolea
   // sending again.
   if (restarting) throw new Error(RESTARTING_MESSAGE)
   if (activeClassifier === null) throw new Error('Model is not loaded')
-  const prediction = activeClassifier.predict(frame, label)
-  trackPrediction(activeClassifier, prediction)
-  return await withTimeout(prediction, PREDICTION_TIMEOUT, 'Prediction')
+  return await withTimeout(activeClassifier.predict(frame, label), PREDICTION_TIMEOUT, 'Prediction')
 }
 
 // Blocked if any sampled frame is NSFW, so stop at the first one that is.
@@ -331,7 +254,7 @@ const classifyFrames = async (frames: ClassifierInput[], label: string): Promise
 
 const classifyRead = async (url: string, label: string): Promise<boolean | null> =>
   await withFrameSlot(async () => {
-    const frames = await readFrames(url, IMAGE_SIZE, logger)
+    const frames = await readFrames(url, INPUT_SIZE, logger)
     if (frames === null) return null
     if (frames.length === 1) return await enqueue(async () => await predictOne(frames[0], label))
     return await enqueue(async () => await classifyFrames(frames, label))
@@ -358,16 +281,14 @@ chrome.runtime.onMessage.addListener((
 
   if (message.type === 'SET_SETTINGS') {
     pendingStrictness = message.filterStrictness
-    pendingModelId = message.trainedModel
     pendingLogging = message.logging
     if (pendingLogging) logger.enable()
     else logger.disable()
 
     ensureUp()
+    // A classifier still loading picks pendingStrictness up in createClassifier.
     enqueue(async () => {
-      if (activeClassifier === null) return // ensureUp is loading pendingModelId already
-      if (activeClassifier.trainedModel !== pendingModelId) await switchTo(pendingModelId)
-      else activeClassifier.setSettings({ filterStrictness: pendingStrictness })
+      activeClassifier?.setSettings({ filterStrictness: pendingStrictness })
     }).catch(() => undefined)
     return
   }

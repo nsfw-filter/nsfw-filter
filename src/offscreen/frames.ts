@@ -98,9 +98,9 @@ type ImageDecoderConstructor = {
 const getImageDecoder = (): ImageDecoderConstructor | null =>
   (globalThis as unknown as { ImageDecoder?: ImageDecoderConstructor }).ImageDecoder ?? null
 
-// Same squash a still gets from `new Image(size, size)`, so a frame and a still
-// with identical pixels get identical verdicts. It also keeps eight frames of a
-// 4K animation from holding hundreds of MB.
+// Squashed straight to the model's input size. A still is read at full size and
+// resized tensor-side instead, but holding eight frames of a 4K animation that
+// way would take hundreds of MB.
 const toCanvas = (image: CanvasImageSource, size: number): HTMLCanvasElement => {
   const canvas = document.createElement('canvas')
   canvas.width = size

@@ -1,5 +1,3 @@
-import { TrainedModel } from '../../utils/models'
-
 // Animation frames arrive as canvases (see ../frames.ts), stills as <img>.
 export type ClassifierInput = HTMLImageElement | HTMLCanvasElement
 
@@ -7,14 +5,11 @@ export type ClassifierSettings = {
   filterStrictness: number
 }
 
-// One loaded model living in the offscreen document. offscreen.ts owns the tfjs
-// backend (WebGL/WASM) and the prediction serialization; a Classifier owns just
-// the weights, preprocessing, and the block/allow decision for one `trainedModel`.
-// Switching models = disposing one Classifier and loading another, so every
-// implementation must release its tfjs tensors in dispose().
+// The loaded model in the offscreen document. offscreen.ts owns the tfjs backend
+// (WebGL/WASM) and the prediction serialization; a Classifier owns just the
+// weights, preprocessing, and the block/allow decision. A failed WebGL warm-up
+// disposes it and loads a fresh one on WASM, so dispose() must free every tensor.
 export type Classifier = {
-  readonly trainedModel: TrainedModel
-
   // Load the weights on whatever backend is currently active and run one
   // warm-up classification (which compiles kernels and, on WebGL, proves the
   // full graph actually runs there). Returns false WITHOUT throwing if warm-up

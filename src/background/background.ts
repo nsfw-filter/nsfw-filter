@@ -99,38 +99,37 @@ const initRuntime = async (): Promise<Runtime> => {
   await ensureOffscreenDocument()
 
   const store = await createChromeStore({ createStore })(rootReducer)
-  const { enabled, logging, filterStrictness, trainedModel } = store.getState().settings
+  const { enabled, logging, filterStrictness } = store.getState().settings
   refreshActionBadge(enabled)
 
   const logger = new Logger()
   if (logging === true) logger.enable()
 
   const model = new OffscreenModel()
-  model.setSettings(filterStrictness, logging, trainedModel)
+  model.setSettings(filterStrictness, logging)
 
   const queue = new Queue(model, logger, store)
 
   // reduxed keeps this worker's store synced with storage, so a popup change
   // lands here even while the popup is open. Propagate live: mirror `enabled`
-  // onto the badge, and push model/strictness/logging to the offscreen document
-  // as they change (it swaps the model in place, gated on its prediction chain).
+  // onto the badge, and push strictness/logging to the offscreen document as
+  // they change.
   // Guard on change so per-image statistics ticks don't trigger any of this.
-  let applied = { enabled, logging, filterStrictness, trainedModel }
+  let applied = { enabled, logging, filterStrictness }
   store.subscribe(() => {
     const next = store.getState().settings
     if (next.enabled !== applied.enabled) refreshActionBadge(next.enabled)
 
     if (
       next.logging !== applied.logging ||
-      next.filterStrictness !== applied.filterStrictness ||
-      next.trainedModel !== applied.trainedModel
+      next.filterStrictness !== applied.filterStrictness
     ) {
       if (next.logging) logger.enable()
       else logger.disable()
-      model.setSettings(next.filterStrictness, next.logging, next.trainedModel)
+      model.setSettings(next.filterStrictness, next.logging)
       // Only a new verdict invalidates cached predictions; a logging toggle
       // doesn't, so don't force re-classification of already-seen images for it.
-      if (next.filterStrictness !== applied.filterStrictness || next.trainedModel !== applied.trainedModel) {
+      if (next.filterStrictness !== applied.filterStrictness) {
         queue.clearCache()
       }
     }
@@ -138,8 +137,7 @@ const initRuntime = async (): Promise<Runtime> => {
     applied = {
       enabled: next.enabled,
       logging: next.logging,
-      filterStrictness: next.filterStrictness,
-      trainedModel: next.trainedModel
+      filterStrictness: next.filterStrictness
     }
   })
 
@@ -267,12 +265,12 @@ chrome.tabs.onActivated.addListener((activeInfo) => {
 chrome.runtime.onConnect.addListener(port => port.onDisconnect.addListener(() => {
   getRuntime()
     .then(({ store, logger, model, queue }) => {
-      const { enabled, logging, filterStrictness, trainedModel } = store.getState().settings
+      const { enabled, logging, filterStrictness } = store.getState().settings
       refreshActionBadge(enabled)
 
       if (logging) logger.enable()
       else logger.disable()
-      model.setSettings(filterStrictness, logging, trainedModel)
+      model.setSettings(filterStrictness, logging)
 
       queue.clearCache()
     })

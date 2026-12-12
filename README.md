@@ -7,7 +7,7 @@ A free, open source, and privacy-focused browser extension to block "not safe fo
 
 Images are classified on your device with TensorFlow.js. Nothing is uploaded, and no data leaves your browser.
 
-NSFW Filter ships two models you can switch between in the popup: a small, accurate Vision Transformer (ViT-384) that classifies images as safe or not safe (the default), and the original [NSFWJS](https://github.com/infinitered/nsfwjs) MobileNet model.
+NSFW Filter runs our own 11 MB Vision Transformer, trained to block explicit photos and drawings while letting safe anime, art and swimwear through. The model is free for personal use and research (see [License](#license)).
 
 Download now for [Google Chrome](https://chrome.google.com/webstore/detail/nsfw-filter/kmgagnlkckiamnenbpigfaljmanlbbhh).
 
@@ -19,7 +19,7 @@ You can install the extension from the [Chrome Web Store](https://chrome.google.
 
 When you load web pages, NSFW Filter will first hide all images and only show those classified as safe.
 
-Click the icon in your extensions tab to open the popup. From there you can turn protection on or off, adjust how strict the filter is, choose how flagged images are handled (blur, grayscale, or hide), pick which model does the classifying, and allow specific sites.
+Click the icon in your extensions tab to open the popup. From there you can turn protection on or off, adjust how strict the filter is, choose how flagged images are handled (blur, grayscale, or hide), and allow specific sites.
 
 ![NSFW Filter popup](demo/images/popup-window.png)
 
@@ -109,3 +109,9 @@ Thanks to these wonderful people ([emoji key](https://allcontributors.org/docs/e
 <!-- ALL-CONTRIBUTORS-LIST:END -->
 
 This project follows the [all-contributors](https://github.com/all-contributors/all-contributors) specification. Contributions of any kind are welcome!
+
+# License
+
+The extension's code is licensed under [GPL-3.0](LICENSE).
+
+The model weights in [`dist/models/vit`](dist/models/vit) are licensed separately, under the [PolyForm Noncommercial License 1.0.0](dist/models/vit/LICENSE). They're free for personal use and research. Any commercial use of the model needs a paid license: email contact@nsfwfilter.com. The model is also on [Hugging Face](https://huggingface.co/navendu/nsfw-filter).

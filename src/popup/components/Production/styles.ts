@@ -146,33 +146,3 @@ export const ManageLink = styled.button`
     text-decoration: underline;
   }
 `
-
-export const AdvancedToggle = styled.button`
-  align-items: center;
-  background: none;
-  border: none;
-  color: ${props => props.theme.text.secondary};
-  cursor: pointer;
-  display: flex;
-  font-family: inherit;
-  font-size: 13px;
-  gap: 6px;
-  padding: 2px;
-
-  &:hover {
-    color: ${props => props.theme.text.primary};
-  }
-`
-
-export const AdvancedPanel = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 10px;
-`
-
-export const AdvancedRow = styled.div`
-  align-items: center;
-  display: flex;
-  justify-content: space-between;
-`

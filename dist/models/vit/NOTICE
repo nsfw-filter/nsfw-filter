@@ -1,0 +1,12 @@
+NSFW Filter model
+Copyright Navendu Pottekkat
+
+These weights were initialized from Marqo/nsfw-image-detection-384
+(https://huggingface.co/Marqo/nsfw-image-detection-384), Copyright Marqo,
+licensed under the Apache License, Version 2.0. A copy of that license is in
+LICENSE-APACHE-2.0.
+
+Changes from the Marqo weights: the two-class head was collapsed to a single
+NSFW-minus-SFW logit, and every layer was trained further for 20 epochs by
+distillation on about 680,000 images. The TF.js export stores the weights in
+fp16 and emits [z, 0], so softmax(output)[0] equals sigmoid(z).
