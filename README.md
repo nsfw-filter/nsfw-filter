@@ -7,7 +7,7 @@ A free, open source, and privacy-focused browser extension to block "not safe fo
 
 Images are classified on your device with TensorFlow.js. Nothing is uploaded, and no data leaves your browser.
 
-NSFW Filter runs our own 11 MB Vision Transformer, trained to block explicit photos and drawings while letting safe anime, art and swimwear through.
+NSFW Filter runs our own 11 MB Vision Transformer, trained to block explicit photos and drawings while letting safe anime, art and swimwear through. The model is free for personal use and research (see [License](#license)).
 
 Download now for [Google Chrome](https://chrome.google.com/webstore/detail/nsfw-filter/kmgagnlkckiamnenbpigfaljmanlbbhh).
 
@@ -109,3 +109,9 @@ Thanks to these wonderful people ([emoji key](https://allcontributors.org/docs/e
 <!-- ALL-CONTRIBUTORS-LIST:END -->
 
 This project follows the [all-contributors](https://github.com/all-contributors/all-contributors) specification. Contributions of any kind are welcome!
+
+# License
+
+The extension's code is licensed under [GPL-3.0](LICENSE).
+
+The model weights in [`dist/models/vit`](dist/models/vit) are licensed separately, under the [PolyForm Noncommercial License 1.0.0](dist/models/vit/LICENSE). They're free for personal use and research. Any commercial use of the model needs a paid license: email contact@nsfwfilter.com. The model is also on [Hugging Face](https://huggingface.co/navendu/nsfw-filter).
