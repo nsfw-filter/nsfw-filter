@@ -1,3 +1,6 @@
+// Animation frames arrive as canvases (see ../frames.ts), stills as <img>.
+export type ClassifierInput = HTMLImageElement | HTMLCanvasElement
+
 export type ClassifierSettings = {
   filterStrictness: number
 }
@@ -14,7 +17,7 @@ export type Classifier = {
   // a false return must leave nothing allocated. Throws only on a hard load error.
   load: (requireWarm: boolean) => Promise<boolean>
 
-  predict: (image: HTMLImageElement, url: string) => Promise<boolean>
+  predict: (image: ClassifierInput, url: string) => Promise<boolean>
 
   setSettings: (settings: ClassifierSettings) => void
 

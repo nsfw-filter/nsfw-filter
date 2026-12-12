@@ -10,7 +10,7 @@ import {
 import { ILogger } from '../../utils/Logger'
 import { withTimeout } from '../../utils/withTimeout'
 
-import { Classifier, ClassifierSettings, MODEL_LOAD_TIMEOUT, WARMUP_TIMEOUT } from './Classifier'
+import { Classifier, ClassifierInput, ClassifierSettings, MODEL_LOAD_TIMEOUT, WARMUP_TIMEOUT } from './Classifier'
 import { strictnessToThreshold } from './strictness'
 
 // NSFW Filter's own ViT-Tiny @384: Marqo/nsfw-image-detection-384 fine-tuned
@@ -20,7 +20,7 @@ import { strictnessToThreshold } from './strictness'
 // transposed the graph to NHWC, so the input is [1,384,384,3], exactly what
 // browser.fromPixels produces. Output is [1,2] logits, index 0 = NSFW.
 const MODEL_PATH = '../models/vit/model.json'
-const INPUT_SIZE = 384
+export const INPUT_SIZE = 384
 const NSFW_INDEX = 0
 
 // (x/255 - 0.5) / 0.5 per channel, as in training. Changing these feeds the
@@ -84,7 +84,7 @@ export class BinaryClassifier implements Classifier {
   // Returns a scalar tensor = log(P(NSFW) / P(SFW)), the logit difference, which
   // stays precise where softmax would round to 0. Intermediates are freed by
   // tidy; the returned scalar is the caller's to dispose after reading it.
-  private nsfwLogOdds (source: HTMLImageElement | HTMLCanvasElement): Tensor {
+  private nsfwLogOdds (source: ClassifierInput): Tensor {
     return tidy(() => {
       const pixels = browser.fromPixels(fullResolution(source))
       // halfPixelCenters matches torch's align_corners=False, which the
@@ -97,7 +97,7 @@ export class BinaryClassifier implements Classifier {
     })
   }
 
-  public async predict (image: HTMLImageElement, url: string): Promise<boolean> {
+  public async predict (image: ClassifierInput, url: string): Promise<boolean> {
     if (this.model === null) throw new Error('Model is not loaded')
 
     const score = this.nsfwLogOdds(image)
