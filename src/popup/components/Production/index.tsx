@@ -116,18 +116,24 @@ export const Production: React.FC = () => {
         </AdvancedToggle>
         {advancedOpen && (
           <AdvancedPanel id="advanced-panel">
-            <div>
-              <AdvancedRow>
-                <FieldLabel>Filter model</FieldLabel>
-                <Select<TrainedModel>
-                  value={trainedModel}
-                  style={{ width: 170 }}
-                  onChange={value => dispatch(setTrainedModel(value))}
-                  options={TRAINED_MODELS.map(value => ({ value, label: TRAINED_MODEL_LABELS[value] }))}
-                />
-              </AdvancedRow>
-              <PowerHint as="p" style={{ margin: '6px 0 0' }}>{TRAINED_MODEL_DESCRIPTIONS[trainedModel]}</PowerHint>
-            </div>
+            <AdvancedRow>
+              <FieldLabel>Filter model</FieldLabel>
+              {/* Descriptions live in the dropdown: a line under the select pushes the
+                  popup past Chrome's 600px cap and adds a scrollbar. */}
+              <Select<TrainedModel>
+                value={trainedModel}
+                style={{ width: 170 }}
+                popupMatchSelectWidth={260}
+                onChange={value => dispatch(setTrainedModel(value))}
+                options={TRAINED_MODELS.map(value => ({ value, label: TRAINED_MODEL_LABELS[value] }))}
+                optionRender={option => (
+                  <div style={{ whiteSpace: 'normal', padding: '2px 0' }}>
+                    <div>{option.label}</div>
+                    <PowerHint>{TRAINED_MODEL_DESCRIPTIONS[option.value as TrainedModel]}</PowerHint>
+                  </div>
+                )}
+              />
+            </AdvancedRow>
             <Checkbox checked={logging} onChange={() => dispatch(toggleLogging())}>
               Show logs in browser console
             </Checkbox>

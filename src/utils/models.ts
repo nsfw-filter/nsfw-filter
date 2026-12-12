@@ -17,13 +17,13 @@ export type TrainedModel = typeof TRAINED_MODELS[number]
 export const DEFAULT_TRAINED_MODEL: TrainedModel = 'ViT_NSFW_384'
 
 export const TRAINED_MODEL_LABELS: Record<TrainedModel, string> = {
-  ViT_NSFW_384: 'Standard (recommended)',
+  ViT_NSFW_384: 'Standard',
   'MobileNet_v1.2': 'Classic'
 }
 
 export const TRAINED_MODEL_DESCRIPTIONS: Record<TrainedModel, string> = {
-  ViT_NSFW_384: 'Our own model. Catches explicit photos and drawings, and blocks far less everyday anime and art by mistake.',
-  'MobileNet_v1.2': 'The original NSFW Filter model, for people who prefer how it behaves.'
+  ViT_NSFW_384: 'Recommended. Catches explicit photos and drawings, and rarely blocks safe anime or art.',
+  'MobileNet_v1.2': 'The original NSFW Filter model.'
 }
 
 export const isTrainedModel = (value: unknown): value is TrainedModel =>
