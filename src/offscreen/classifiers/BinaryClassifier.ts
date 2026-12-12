@@ -28,10 +28,9 @@ const NSFW_INDEX = 0
 const NORM_MEAN = 0.5
 const NORM_STD = 0.5
 
-// The offscreen loader builds `new Image(224, 224)` for MobileNet, and
-// fromPixels honours those attributes, so reading the image directly would
-// shrink it to 224 on a canvas and then blow it back up to 384. Copy it 1:1 at
-// its natural size instead, capped so a huge photo can't exhaust GPU memory.
+// fromPixels reads an <img> at its width/height attributes, not its natural
+// size, so copy it to a canvas at natural size (capped so a huge photo can't
+// exhaust GPU memory) and do the one resize to 384 tensor-side, as in training.
 const MAX_SOURCE_SIDE = 2048
 
 const fullResolution = (source: HTMLImageElement | HTMLCanvasElement): HTMLCanvasElement => {

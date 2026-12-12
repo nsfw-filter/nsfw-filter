@@ -21,7 +21,6 @@ import { withTimeout } from '../utils/withTimeout'
 import { BinaryClassifier } from './classifiers/BinaryClassifier'
 import { Classifier } from './classifiers/Classifier'
 
-const IMAGE_SIZE = 224
 const LOADING_TIMEOUT = 1000
 const DEFAULT_FILTER_STRICTNESS = 55
 const MAX_LOAD_ATTEMPTS = 5
@@ -161,7 +160,7 @@ const ensureUp = (): void => {
 }
 
 const loadImage = async (url: string): Promise<HTMLImageElement> => {
-  const image: HTMLImageElement = new Image(IMAGE_SIZE, IMAGE_SIZE)
+  const image: HTMLImageElement = new Image()
 
   return await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`Image load timeout ${url}`)), LOADING_TIMEOUT)

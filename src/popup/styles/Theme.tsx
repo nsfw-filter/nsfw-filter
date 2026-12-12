@@ -60,6 +60,8 @@ const light = {
   // Card and divider borders are meant to recede; an unchecked checkbox drawn
   // with them disappears, so empty controls get a stronger outline.
   controlBorder: '#a3a3b8',
+  // antd's default rail is a near-transparent fill that vanishes on the card.
+  sliderRail: '#dcdce8',
   scrollbar: {
     thumb: '#d4d4e0',
     thumbHover: '#b9b9c9'
@@ -86,6 +88,7 @@ const dark = {
   accent: '#818cf8',
   border: '#2c3742',
   controlBorder: '#6b7886',
+  sliderRail: '#3a4651',
   scrollbar: {
     thumb: '#3a4651',
     thumbHover: '#4a5765'
@@ -115,6 +118,16 @@ export const Theme: React.FC<{ children?: React.ReactNode }> = ({ children }) =>
           fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
         },
         components: {
+          // antd tints the filled track with a pale accent; use the accent itself.
+          Slider: {
+            railBg: theme.sliderRail,
+            railHoverBg: theme.sliderRail,
+            trackBg: theme.accent,
+            trackHoverBg: theme.accent,
+            handleColor: theme.accent,
+            handleActiveColor: theme.accent,
+            handleActiveOutlineColor: `${theme.accent}33`
+          },
           Checkbox: {
             colorBorder: theme.controlBorder
           },
