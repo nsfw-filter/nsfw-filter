@@ -169,7 +169,7 @@ const getRuntime = async (): Promise<Runtime> => {
 // the disabled state is visible without opening the popup.
 const refreshActionBadge = (enabled: boolean): void => {
   chrome.action.setBadgeText({ text: enabled ? '' : 'OFF' }).catch(() => undefined)
-  chrome.action.setBadgeBackgroundColor({ color: '#71717f' }).catch(() => undefined)
+  chrome.action.setBadgeBackgroundColor({ color: '#687074' }).catch(() => undefined)
 }
 
 // --- Right-click "unhide" context menu ------------------------------------
