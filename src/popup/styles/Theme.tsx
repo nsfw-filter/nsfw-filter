@@ -41,36 +41,44 @@ const GlobalStyle = createGlobalStyle`
     border: 3px solid transparent;
     background-clip: padding-box;
   }
+  /* antd's handleBg is shared by both states, so only the checked handle,
+     which sits on the accent, takes the on-accent color. */
+  .ant-switch.ant-switch-checked .ant-switch-handle::before {
+    background-color: ${props => props.theme.onAccent};
+  }
   ::-webkit-scrollbar-thumb:hover {
     background-color: ${props => props.theme.scrollbar.thumbHover};
   }
 `
 
+const LIGHT_ACCENT_HOVER = '#164552'
+
 const light = {
   bg: {
     primary: '#ffffff',
-    surface: '#f6f6fb'
+    surface: '#f4f5f3'
   },
   text: {
-    primary: '#1d1d22',
-    secondary: '#71717f'
+    primary: '#1a1d1f',
+    secondary: '#687074'
   },
-  accent: '#6366f1',
-  border: '#ececf3',
+  accent: '#1f5a6b',
+  onAccent: '#ffffff',
+  border: '#e5e8e6',
   // Card and divider borders are meant to recede; an unchecked checkbox drawn
   // with them disappears, so empty controls get a stronger outline.
-  controlBorder: '#a3a3b8',
+  controlBorder: '#9fa7a9',
   // antd's default rail is a near-transparent fill that vanishes on the card.
-  sliderRail: '#dcdce8',
+  sliderRail: '#d8dcdb',
   scrollbar: {
-    thumb: '#d4d4e0',
-    thumbHover: '#b9b9c9'
+    thumb: '#d1d6d5',
+    thumbHover: '#b4bcbb'
   },
   // The card surface is already near-white, so the default near-white track
   // vanishes into it. Sink the track a few shades and keep the selected thumb
   // pure white so the group reads as a distinct control.
   segmented: {
-    track: '#e4e4ef',
+    track: '#e2e6e5',
     thumb: '#ffffff'
   }
 }
@@ -84,8 +92,10 @@ const dark = {
     primary: '#ffffff',
     secondary: '#9aa4b2'
   },
-  // Lighter indigo so the accent keeps contrast on the dark background.
-  accent: '#818cf8',
+  // Lighter petrol so the accent keeps contrast on the dark background.
+  accent: '#7db9c9',
+  // White on the light dark-mode accent is ~2:1; content drawn on it goes dark.
+  onAccent: '#10262d',
   border: '#2c3742',
   controlBorder: '#6b7886',
   sliderRail: '#3a4651',
@@ -109,6 +119,12 @@ export const Theme: React.FC<{ children?: React.ReactNode }> = ({ children }) =>
         algorithm: darkTheme === true ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
         token: {
           colorPrimary: theme.accent,
+          colorTextLightSolid: theme.onAccent,
+          // antd derives a lighter hover from colorPrimary, which washes out the
+          // petrol; the brand hover is a shade darker.
+          ...(darkTheme === true
+            ? {}
+            : { colorPrimaryHover: LIGHT_ACCENT_HOVER, colorPrimaryActive: LIGHT_ACCENT_HOVER }),
           colorBgContainer: theme.bg.primary,
           colorBgElevated: theme.bg.surface,
           colorBorder: theme.border,
@@ -129,7 +145,9 @@ export const Theme: React.FC<{ children?: React.ReactNode }> = ({ children }) =>
             handleActiveOutlineColor: `${theme.accent}33`
           },
           Checkbox: {
-            colorBorder: theme.controlBorder
+            colorBorder: theme.controlBorder,
+            // The checkmark is drawn with colorWhite, not colorTextLightSolid.
+            colorWhite: theme.onAccent
           },
           Segmented: {
             // Inset the thumb from the track edge; the inter-item gap lives in

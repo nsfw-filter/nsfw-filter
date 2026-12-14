@@ -14,6 +14,7 @@ declare module 'styled-components' {
       secondary: string
     }
     accent: string
+    onAccent: string
     border: string
     controlBorder: string
     sliderRail: string
