@@ -41,13 +41,17 @@ const GlobalStyle = createGlobalStyle`
     border: 3px solid transparent;
     background-clip: padding-box;
   }
+  /* antd's handleBg is shared by both states, so only the checked handle,
+     which sits on the accent, takes the on-accent color. */
+  .ant-switch.ant-switch-checked .ant-switch-handle::before {
+    background-color: ${props => props.theme.onAccent};
+  }
   ::-webkit-scrollbar-thumb:hover {
     background-color: ${props => props.theme.scrollbar.thumbHover};
   }
 `
 
 const LIGHT_ACCENT_HOVER = '#164552'
-const ON_DARK_ACCENT = '#10262d'
 
 const light = {
   bg: {
@@ -59,6 +63,7 @@ const light = {
     secondary: '#687074'
   },
   accent: '#1f5a6b',
+  onAccent: '#ffffff',
   border: '#e5e8e6',
   // Card and divider borders are meant to recede; an unchecked checkbox drawn
   // with them disappears, so empty controls get a stronger outline.
@@ -89,6 +94,8 @@ const dark = {
   },
   // Lighter petrol so the accent keeps contrast on the dark background.
   accent: '#7db9c9',
+  // White on the light dark-mode accent is ~2:1; content drawn on it goes dark.
+  onAccent: '#10262d',
   border: '#2c3742',
   controlBorder: '#6b7886',
   sliderRail: '#3a4651',
@@ -112,11 +119,11 @@ export const Theme: React.FC<{ children?: React.ReactNode }> = ({ children }) =>
         algorithm: darkTheme === true ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
         token: {
           colorPrimary: theme.accent,
+          colorTextLightSolid: theme.onAccent,
           // antd derives a lighter hover from colorPrimary, which washes out the
-          // petrol; the brand hover is a shade darker. On the light dark-mode
-          // accent, white button text and checkmarks drop to ~2:1, so go dark.
+          // petrol; the brand hover is a shade darker.
           ...(darkTheme === true
-            ? { colorTextLightSolid: ON_DARK_ACCENT }
+            ? {}
             : { colorPrimaryHover: LIGHT_ACCENT_HOVER, colorPrimaryActive: LIGHT_ACCENT_HOVER }),
           colorBgContainer: theme.bg.primary,
           colorBgElevated: theme.bg.surface,
@@ -140,7 +147,7 @@ export const Theme: React.FC<{ children?: React.ReactNode }> = ({ children }) =>
           Checkbox: {
             colorBorder: theme.controlBorder,
             // The checkmark is drawn with colorWhite, not colorTextLightSolid.
-            ...(darkTheme === true ? { colorWhite: ON_DARK_ACCENT } : {})
+            colorWhite: theme.onAccent
           },
           Segmented: {
             // Inset the thumb from the track edge; the inter-item gap lives in
