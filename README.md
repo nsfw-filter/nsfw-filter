@@ -114,4 +114,4 @@ This project follows the [all-contributors](https://github.com/all-contributors/
 
 The extension's code is licensed under [GPL-3.0](LICENSE).
 
-The model weights in [`dist/models/vit`](dist/models/vit) are licensed separately, under the [PolyForm Noncommercial License 1.0.0](dist/models/vit/LICENSE). They're free for personal use and research. Any commercial use of the model needs a paid license: email contact@nsfwfilter.com. The model is also on [Hugging Face](https://huggingface.co/navendu/nsfw-filter).
+The model weights in [`dist/models/vit`](dist/models/vit) are licensed separately, under the [PolyForm Noncommercial License 1.0.0](dist/models/vit/LICENSE). They're free for personal use and research. Any commercial use of the model needs a paid license: email contact@nsfwfilter.com. The model is also on Hugging Face as [explicit-image-classifier](https://huggingface.co/navendu/explicit-image-classifier).
