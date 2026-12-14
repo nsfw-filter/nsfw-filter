@@ -1,13 +1,12 @@
 Required Notice: Copyright Navendu Pottekkat (https://nsfwfilter.com)
 
-These model weights are free for noncommercial use under the PolyForm
-Noncommercial License 1.0.0 below. That covers personal use, research, and use
-by charities, schools and public bodies.
-
-Any commercial use needs a separate paid license. Email contact@nsfwfilter.com.
+The model weights are licensed under the PolyForm Noncommercial License 1.0.0
+below. For a commercial license, email contact@nsfwfilter.com.
 
 The weights are a modified version of Marqo/nsfw-image-detection-384, which is
-licensed under Apache-2.0. See NOTICE.
+licensed under Apache-2.0. See NOTICE and LICENSE-APACHE-2.0.
+
+---
 
 # PolyForm Noncommercial License 1.0.0
 
