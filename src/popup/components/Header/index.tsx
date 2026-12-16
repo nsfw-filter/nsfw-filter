@@ -15,7 +15,7 @@ export const Header: React.FC = () => {
   return (
     <Container>
       <Brand>
-        <Logo size={15} />
+        <Logo size={20} />
         <Wordmark>
           <Title>
             <span id="logo-first-letters">NSFW</span>
