@@ -1,4 +1,4 @@
-# <img src="demo/images/logo-tile.svg" width="34" align="middle" alt=""> NSFW Filter
+# <img src="demo/images/logo-tile.svg?v=3" width="34" align="middle" alt=""> NSFW Filter
 
 > [!NOTE]
 > v3.2.0 released with our own model! See the release notes here: https://github.com/nsfw-filter/nsfw-filter/releases/tag/v3.2.0
