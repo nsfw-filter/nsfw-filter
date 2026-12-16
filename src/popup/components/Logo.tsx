@@ -13,13 +13,13 @@ const Svg = styled.svg`
 
 export const Logo: React.FC<{ size?: number }> = ({ size = 20 }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" role="img" aria-label="NSFW Filter">
-    <rect x=".5" y=".5" width="23" height="23" rx="5.2" fill="#e3f3f6" stroke="#a9d0d9" />
+    <rect x=".5" y=".5" width="23" height="23" rx="5.2" fill="#e3f3f6" stroke="#94c3cf" />
     <path
       d={PATH}
-      transform="translate(12 12) scale(0.62) translate(-12 -12.5)"
+      transform="translate(12 12) scale(0.74) translate(-12 -12.5)"
       fill="none"
       stroke="#0c5a6f"
-      strokeWidth={3.06}
+      strokeWidth={3.11}
       strokeLinecap="round"
       strokeLinejoin="round"
     />
