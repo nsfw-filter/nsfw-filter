@@ -5,7 +5,7 @@
 // [slider, log-odds threshold]; higher slider = lower threshold = stricter.
 const STRICTNESS_ANCHORS: ReadonlyArray<readonly [number, number]> = [
   [1, 4],
-  [55, -3],
+  [55, -3.704980492591858], // v6's default threshold, about 0.6% of safe web photos blocked on dev
   [100, -8]
 ]
 

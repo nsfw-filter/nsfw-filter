@@ -3,7 +3,7 @@ import { strictnessToThreshold } from '../../src/offscreen/classifiers/strictnes
 describe('strictnessToThreshold', () => {
   it('hits the calibrated anchors', () => {
     expect(strictnessToThreshold(1)).toBeCloseTo(4)
-    expect(strictnessToThreshold(55)).toBeCloseTo(-3)
+    expect(strictnessToThreshold(55)).toBeCloseTo(-3.70498)
     expect(strictnessToThreshold(100)).toBeCloseTo(-8)
   })
 
