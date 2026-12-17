@@ -7,7 +7,7 @@ under the Apache License, Version 2.0. A copy of that license is in
 LICENSE-APACHE-2.0. Marqo's model is itself fine-tuned from
 timm/vit_tiny_patch16_384.augreg_in21k_ft_in1k, also Apache-2.0.
 
-Changes: the two-class head was replaced with a single-logit head, and all
-layers were trained for a further 20 epochs by distillation on about 680,000
-images. The weights are also distributed converted to ONNX and TensorFlow.js
-(fp16).
+Changes: the two-class head was replaced, and all layers were trained further by
+distillation for 10 epochs of 200,000 samples each, drawn with replacement from
+534,611 training image files, of which 376,264 were used at least once. The weights are distributed in Transformers, timm, ONNX and
+TensorFlow.js (fp16) formats.

@@ -7,7 +7,7 @@ A free, open source, and privacy-focused browser extension to block "not safe fo
 
 Images are classified on your device with TensorFlow.js. Nothing is uploaded, and no data leaves your browser.
 
-NSFW Filter runs our own 11 MB Vision Transformer, [explicit-image-classifier](https://huggingface.co/pottekkat/explicit-image-classifier), trained to block explicit photos and drawings while letting safe anime, art and swimwear through. The model is free for personal use and noncommercial research (see [License](#license)).
+NSFW Filter runs our own 11 MB Vision Transformer, [explicit-image-classifier](https://huggingface.co/nsfw-filter/explicit-image-classifier/tree/v6), trained to block explicit photos and drawings while letting safe anime, art and swimwear through. The model is free for personal use and noncommercial research (see [License](#license)).
 
 Download now for [Google Chrome](https://chrome.google.com/webstore/detail/nsfw-filter/kmgagnlkckiamnenbpigfaljmanlbbhh).
 
@@ -114,4 +114,4 @@ This project follows the [all-contributors](https://github.com/all-contributors/
 
 The extension's code is licensed under [GPL-3.0](LICENSE).
 
-The model weights in [`dist/models/vit`](dist/models/vit) are licensed separately, under the [PolyForm Noncommercial License 1.0.0](dist/models/vit/LICENSE). They're free for personal use and noncommercial research. Any commercial use of the model needs a paid license: email contact@nsfwfilter.com. The model is also on Hugging Face as [explicit-image-classifier](https://huggingface.co/pottekkat/explicit-image-classifier).
+The model weights in [`dist/models/vit`](dist/models/vit) are licensed separately, under the [PolyForm Noncommercial License 1.0.0](dist/models/vit/LICENSE). They're free for personal use and noncommercial research. Any commercial use of the model needs a paid license: email contact@nsfwfilter.com. The model is also on Hugging Face as [explicit-image-classifier](https://huggingface.co/nsfw-filter/explicit-image-classifier/tree/v6).

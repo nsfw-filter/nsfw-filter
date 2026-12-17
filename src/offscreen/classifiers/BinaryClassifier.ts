@@ -13,12 +13,12 @@ import { withTimeout } from '../../utils/withTimeout'
 import { Classifier, ClassifierInput, ClassifierSettings, MODEL_LOAD_TIMEOUT, WARMUP_TIMEOUT } from './Classifier'
 import { strictnessToThreshold } from './strictness'
 
-// NSFW Filter's own ViT-Tiny @384: Marqo/nsfw-image-detection-384 fine-tuned
-// against a much larger teacher (SigLIP2 + FocalNet) and our explicit-only
-// policy, so safe anime and lingerie pass. Exported as a TFJS GraphModel with
-// fp16 weights (11 MB, decisions match fp32 on 41k test images bar 5). onnx2tf
-// transposed the graph to NHWC, so the input is [1,384,384,3], exactly what
-// browser.fromPixels produces. Output is [1,2] logits, index 0 = NSFW.
+// NSFW Filter's own ViT-Tiny @384 (v6): Marqo/nsfw-image-detection-384
+// distilled from a SigLIP 2 probe under our explicit-only policy, so safe anime
+// and lingerie pass. Same weights as the v6 revision of
+// nsfw-filter/explicit-image-classifier, as a TFJS GraphModel with fp16 weights
+// (11 MB). onnx2tf transposed the graph to NHWC, so the input is
+// [1,384,384,3], exactly what browser.fromPixels produces. Output is [1,2] logits, index 0 = NSFW.
 const MODEL_PATH = '../models/vit/model.json'
 export const INPUT_SIZE = 384
 const NSFW_INDEX = 0
