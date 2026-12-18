@@ -1,7 +1,9 @@
 import {
   browser,
+  getBackend,
   GraphModel,
   image as tfImage,
+  io,
   loadGraphModel,
   Tensor,
   tidy
@@ -11,6 +13,7 @@ import { ILogger } from '../../utils/Logger'
 import { withTimeout } from '../../utils/withTimeout'
 
 import { Classifier, ClassifierInput, ClassifierSettings, MODEL_LOAD_TIMEOUT, WARMUP_TIMEOUT } from './Classifier'
+import { GraphTopology, splitAttentionHeads } from './splitAttentionHeads'
 import { strictnessToThreshold } from './strictness'
 
 // NSFW Filter's own ViT-Tiny @384 (v6): Marqo/nsfw-image-detection-384
@@ -22,6 +25,8 @@ import { strictnessToThreshold } from './strictness'
 const MODEL_PATH = '../models/vit/model.json'
 export const INPUT_SIZE = 384
 const NSFW_INDEX = 0
+// ViT-Tiny. Only the WASM backend uses it, to run attention one head at a time.
+export const ATTENTION_HEADS = 3
 
 // (x/255 - 0.5) / 0.5 per channel, as in training. Changing these feeds the
 // model inputs it never saw.
@@ -43,6 +48,17 @@ const fullResolution = (source: HTMLImageElement | HTMLCanvasElement): HTMLCanva
   return canvas
 }
 
+// WebGL gets the shipped graph untouched. WASM gets attention split per head (see
+// ./splitAttentionHeads), same weights, same scores, about 3x faster on one thread.
+const loadModel = async (): Promise<GraphModel> => {
+  if (getBackend() !== 'wasm') return await loadGraphModel(MODEL_PATH)
+  const handler = io.http(MODEL_PATH)
+  if (handler.load === undefined) throw new Error('No model loader')
+  const artifacts = await handler.load()
+  const modelTopology = splitAttentionHeads(artifacts.modelTopology as GraphTopology, ATTENTION_HEADS)
+  return await loadGraphModel(io.fromMemory({ ...artifacts, modelTopology }))
+}
+
 export class BinaryClassifier implements Classifier {
   private readonly logger: ILogger
   private model: GraphModel | null = null
@@ -54,7 +70,7 @@ export class BinaryClassifier implements Classifier {
   }
 
   public async load (requireWarm: boolean): Promise<boolean> {
-    this.model = await withTimeout(loadGraphModel(MODEL_PATH), MODEL_LOAD_TIMEOUT, 'Model load')
+    this.model = await withTimeout(loadModel(), MODEL_LOAD_TIMEOUT, 'Model load')
     const warmed = await this.warmUp()
     if (!warmed && requireWarm) {
       this.dispose()
