@@ -122,3 +122,10 @@ export const EmptyNote = styled.div`
   padding: 24px 16px;
   text-align: center;
 `
+
+// antd's error red, readable on both the light and dark card.
+export const ErrorNote = styled.p`
+  color: #ff4d4f;
+  font-size: 13px;
+  margin: -12px 0 16px;
+`

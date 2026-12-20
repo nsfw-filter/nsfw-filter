@@ -38,13 +38,7 @@ const PRIORITY = { builtInList: 1, allowed: 2, safeSearch: 3, customList: 4 }
 // reject the whole update, so anything else is dropped here.
 export const toRuleDomain = (entry: string): string | null => {
   const host = normalizeHostEntry(entry)
-  if (host === '') return null
-  try {
-    const ascii = new URL(`http://${host}`).hostname
-    return /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(ascii) ? ascii : null
-  } catch {
-    return null
-  }
+  return host === '' ? null : host
 }
 
 const toRuleDomains = (entries: string[]): string[] =>

@@ -4,7 +4,7 @@ import React, { useState } from 'react'
 
 import { isHostAllowed, normalizeHostEntry } from '../../utils/allowlist'
 
-import { AddRow, ListCard, Row, Host, Remove, EmptyNote } from './styles'
+import { AddRow, ListCard, Row, Host, Remove, EmptyNote, ErrorNote } from './styles'
 
 type Props = {
   sites: string[]
@@ -14,11 +14,16 @@ type Props = {
 
 export const SiteList: React.FC<Props> = ({ sites, onChange, emptyNote }) => {
   const [draft, setDraft] = useState('')
+  const [invalid, setInvalid] = useState(false)
 
   const add = (event: React.FormEvent): void => {
     event.preventDefault()
+    if (draft.trim() === '') return
     const entry = normalizeHostEntry(draft)
-    if (entry === '') return
+    if (entry === '') {
+      setInvalid(true)
+      return
+    }
     // isHostAllowed, not includes: a broader entry already covers a subdomain.
     if (!isHostAllowed(entry, sites)) onChange([...sites, entry])
     setDraft('')
@@ -30,10 +35,16 @@ export const SiteList: React.FC<Props> = ({ sites, onChange, emptyNote }) => {
         <Input
           placeholder="example.com"
           value={draft}
-          onChange={event => setDraft(event.target.value)}
+          status={invalid ? 'error' : undefined}
+          aria-invalid={invalid}
+          onChange={event => {
+            setDraft(event.target.value)
+            setInvalid(false)
+          }}
         />
         <Button type="primary" htmlType="submit">Add</Button>
       </AddRow>
+      {invalid && <ErrorNote role="alert">Enter a domain like example.com. A domain already covers its subdomains, so no wildcards.</ErrorNote>}
 
       <ListCard>
         {sites.length === 0

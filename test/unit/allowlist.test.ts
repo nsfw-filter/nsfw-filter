@@ -23,6 +23,24 @@ describe('utils => allowlist => normalizeHostEntry', () => {
   })
 })
 
+describe('utils => allowlist => canonical hosts', () => {
+  it('matches what the browser reports for the host', () => {
+    expect(normalizeHostEntry('bücher.de')).toBe('xn--bcher-kva.de')
+    expect(normalizeHostEntry('https://example.com./')).toBe('example.com')
+    expect(normalizeHostEntry('example.com.')).toBe('example.com')
+  })
+
+  it('rejects what cannot be a hostname', () => {
+    expect(normalizeHostEntry('*.example.com')).toBe('')
+    expect(normalizeHostEntry('exa mple.com')).toBe('')
+  })
+
+  it('compares Unicode entries against punycode hosts', () => {
+    expect(isHostAllowed('xn--bcher-kva.de', ['bücher.de'])).toBe(true)
+    expect(isHostAllowed('shop.bücher.de', ['xn--bcher-kva.de'])).toBe(true)
+  })
+})
+
 describe('utils => allowlist => isHostAllowed', () => {
   test('matches an exact hostname', () => {
     expect(isHostAllowed('example.com', ['example.com'])).toBe(true)

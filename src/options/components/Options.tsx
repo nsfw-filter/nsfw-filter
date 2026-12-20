@@ -5,7 +5,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { setBlockedSiteList, setWebsiteList, toggleSafeSearch, toggleSiteBlocking } from '../../popup/redux/actions/settings/index'
 import { RootState } from '../../popup/redux/reducers'
 import { SettingsState } from '../../popup/redux/reducers/settings'
-import { isHostAllowed } from '../../utils/allowlist'
+import { isHostAllowed, normalizeHostEntry } from '../../utils/allowlist'
 
 import { SiteList } from './SiteList'
 import { Wrap, Title, Section, SectionTitle, Sub, ToggleCard, ToggleRow, ToggleText, ToggleLabel, ToggleHint } from './styles'
@@ -26,7 +26,7 @@ export const Options: React.FC = () => {
   const setBlocked = (next: string[]): void => {
     const added = next.filter(site => !blockedSites.includes(site))
     dispatch(setBlockedSiteList(next))
-    const allowed = websites.filter(site => !added.includes(site))
+    const allowed = websites.filter(site => !added.some(entry => normalizeHostEntry(entry) === normalizeHostEntry(site)))
     if (allowed.length !== websites.length) dispatch(setWebsiteList(allowed))
   }
 

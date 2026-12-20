@@ -157,7 +157,13 @@ describe('Site blocking', () => {
     try {
       await page.goto(`${await extensionOrigin()}/src/options.html`)
       // The blocked sites list comes first on the page.
-      await page.type('input[placeholder="example.com"]', 'http://localhost/some/path')
+      await page.type('input[placeholder="example.com"]', '*.localhost')
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('[role="alert"]')
+      expect((await readSettings(global.__BROWSER__)).blockedSites).toEqual([])
+
+      for (let i = 0; i < '*.localhost'.length; i++) await page.keyboard.press('Backspace')
+      await page.type('input[placeholder="example.com"]', 'http://localhost./some/path')
       await page.keyboard.press('Enter')
       await waitForDynamicRules(global.__BROWSER__, ids => ids.includes(CUSTOM_LIST))
       expect((await readSettings(global.__BROWSER__)).blockedSites).toEqual(['localhost'])
