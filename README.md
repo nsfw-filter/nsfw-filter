@@ -21,6 +21,8 @@ When you load web pages, NSFW Filter will first hide all images and only show th
 
 Click the icon in your extensions tab to open the popup. From there you can turn protection on or off, adjust how strict the filter is, choose how flagged images are handled (blur, grayscale, or hide), and allow specific sites.
 
+NSFW Filter also blocks adult websites. Sites on a built-in list of about 218,000 adult domains open a block page instead, and the browser does the matching itself, so nothing leaves your device. From the options page you can turn this off, block more sites yourself, and turn on safe search, which enforces SafeSearch in Google, Bing, DuckDuckGo and Brave Search and Restricted Mode on YouTube. If a site is blocked by mistake, allow it from the block page.
+
 ![NSFW Filter popup](demo/images/popup-window.png)
 
 # Development
@@ -113,5 +115,7 @@ This project follows the [all-contributors](https://github.com/all-contributors/
 # License
 
 The extension's code is licensed under [GPL-3.0](LICENSE).
+
+The adult site list in [`dist/blocklists/adult.txt`](dist/blocklists/adult.txt) comes from [ShadowWhisperer's BlockLists](https://github.com/ShadowWhisperer/BlockLists), released under the Unlicense. Refresh it with `npm run update:blocklist`.
 
 The model weights in [`dist/models/vit`](dist/models/vit) are licensed separately, under the [PolyForm Noncommercial License 1.0.0](dist/models/vit/LICENSE). They're free for personal use and noncommercial research. Any commercial use of the model needs a paid license: email contact@nsfwfilter.com. The model is also on Hugging Face as [explicit-image-classifier](https://huggingface.co/nsfw-filter/explicit-image-classifier/tree/v6).

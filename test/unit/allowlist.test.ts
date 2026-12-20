@@ -1,4 +1,4 @@
-import { isHostAllowed, normalizeHostEntry } from '../../src/utils/allowlist'
+import { blocksAfterAllowing, isHostAllowed, normalizeHostEntry } from '../../src/utils/allowlist'
 
 describe('utils => allowlist => normalizeHostEntry', () => {
   test('lowercases the host', () => {
@@ -20,6 +20,29 @@ describe('utils => allowlist => normalizeHostEntry', () => {
   test('returns an empty string for input with no host', () => {
     expect(normalizeHostEntry('')).toBe('')
     expect(normalizeHostEntry('   ')).toBe('')
+  })
+})
+
+describe('utils => allowlist => canonical hosts', () => {
+  it('matches what the browser reports for the host', () => {
+    expect(normalizeHostEntry('bücher.de')).toBe('xn--bcher-kva.de')
+    expect(normalizeHostEntry('https://example.com./')).toBe('example.com')
+    expect(normalizeHostEntry('example.com.')).toBe('example.com')
+  })
+
+  it('keeps hosts with underscores, which browsers load', () => {
+    expect(normalizeHostEntry('my_photos.example.com')).toBe('my_photos.example.com')
+    expect(isHostAllowed('my_photos.example.com', ['example.com'])).toBe(true)
+  })
+
+  it('rejects what cannot be a hostname', () => {
+    expect(normalizeHostEntry('*.example.com')).toBe('')
+    expect(normalizeHostEntry('exa mple.com')).toBe('')
+  })
+
+  it('compares Unicode entries against punycode hosts', () => {
+    expect(isHostAllowed('xn--bcher-kva.de', ['bücher.de'])).toBe(true)
+    expect(isHostAllowed('shop.bücher.de', ['xn--bcher-kva.de'])).toBe(true)
   })
 })
 
@@ -47,5 +70,16 @@ describe('utils => allowlist => isHostAllowed', () => {
 
   test('an empty allowlist allows nothing', () => {
     expect(isHostAllowed('example.com', [])).toBe(false)
+  })
+})
+
+describe('utils => allowlist => blocksAfterAllowing', () => {
+  it('lifts blocks on the host and its subdomains', () => {
+    expect(blocksAfterAllowing('example.com', ['example.com', 'shop.example.com', 'other.org'])).toEqual(['other.org'])
+    expect(blocksAfterAllowing('www.bücher.de', ['xn--bcher-kva.de'])).toEqual([])
+  })
+
+  it('keeps a block on a parent domain', () => {
+    expect(blocksAfterAllowing('shop.example.com', ['example.com'])).toEqual(['example.com'])
   })
 })

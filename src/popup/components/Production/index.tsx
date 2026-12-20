@@ -4,7 +4,7 @@ import React from 'react'
 import { useSelector, useDispatch } from 'react-redux'
 
 import { setFilterStrictness } from '../../redux/actions/settings'
-import { setFilterEffect, toggleEnabled, toggleLogging } from '../../redux/actions/settings/index'
+import { setFilterEffect, toggleEnabled, toggleLogging, toggleSiteBlocking } from '../../redux/actions/settings/index'
 import { RootState } from '../../redux/reducers'
 import { SettingsState } from '../../redux/reducers/settings'
 import { StatisticsState } from '../../redux/reducers/statistics'
@@ -26,12 +26,15 @@ import {
   FieldLabel,
   FieldValue,
   SliderEnds,
-  ManageLink
+  ManageLink,
+  AllowRow,
+  AllowText,
+  AllowHost
 } from './styles'
 
 export const Production: React.FC = () => {
   const dispatch = useDispatch()
-  const { enabled, filterStrictness, filterEffect, logging } = useSelector<RootState>((state) => state.settings) as SettingsState
+  const { enabled, filterStrictness, filterEffect, logging, siteBlocking } = useSelector<RootState>((state) => state.settings) as SettingsState
   const { totalBlocked } = useSelector<RootState>((state) => state.statistics) as StatisticsState
 
   return (
@@ -84,8 +87,15 @@ export const Production: React.FC = () => {
         </EffectField>
 
         <AllowSiteField />
+        <AllowRow>
+          <AllowText>
+            <FieldLabel>Block adult sites</FieldLabel>
+            <AllowHost>Built-in list of adult websites</AllowHost>
+          </AllowText>
+          <Switch checked={siteBlocking} onChange={() => dispatch(toggleSiteBlocking())} />
+        </AllowRow>
         <ManageLink onClick={() => chrome.runtime.openOptionsPage()}>
-          Manage allowed sites
+          Manage sites and safe search
         </ManageLink>
       </Card>
 

@@ -1,6 +1,6 @@
 {
   "name": "nsfw-filter",
-  "version": "3.3.1",
+  "version": "3.4.0",
   "description": "Free, open source, and privacy-focused browser extension to block \"not safe for work\" content.",
   "scripts": {
     "lint": "eslint .",
@@ -10,6 +10,7 @@
     "test:unit": "jest --no-cache -c ./test/jest.unit.config.js",
     "build": "npm run clean && webpack --config webpack/webpack.prod.js",
     "verify:gpu": "node scripts/verify-gpu.cjs",
+    "update:blocklist": "node scripts/update-blocklist.cjs",
     "dev": "webpack --config webpack/webpack.dev.js",
     "start:chrome": "web-ext run --source-dir ./dist/ --target=chromium"
   },
