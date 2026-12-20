@@ -41,7 +41,7 @@ export const BlockPage: React.FC = () => {
   const allow = (): void => {
     if (blocked === null) return
     setAllowing(true)
-    chrome.runtime.sendMessage({ type: ALLOW_BLOCKED_SITE, host: blocked.hostname })
+    chrome.runtime.sendMessage({ type: ALLOW_BLOCKED_SITE, host: blocked.hostname, reason: reason() })
       .then((ok: boolean) => {
         if (ok) location.replace(blocked.href)
         else throw new Error('not allowed')

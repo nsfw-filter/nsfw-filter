@@ -26,6 +26,9 @@ export class SiteBlocker {
 
     const list = input.enabled && input.siteBlocking ? await this.loadBuiltInList() : []
     const addRules = buildSiteBlockingRules(input, list, chrome.runtime.getURL(BLOCK_PAGE_PATH))
+    // Cleared first, so an update interrupted after the rules change can't leave
+    // a fingerprint that makes a later sync skip over the wrong rules.
+    await chrome.storage.local.remove(APPLIED_KEY)
     // The number of rules varies with the lists, so clear whatever is there.
     const existing = await chrome.declarativeNetRequest.getDynamicRules()
     await chrome.declarativeNetRequest.updateDynamicRules({

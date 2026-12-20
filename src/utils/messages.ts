@@ -1,3 +1,4 @@
+import { BlockReason } from './siteBlocking'
 
 export class PredictionRequest {
   public readonly url: string
@@ -92,4 +93,7 @@ export const ALLOW_BLOCKED_SITE = 'NSFW_FILTER_ALLOW_BLOCKED_SITE'
 export type AllowBlockedSiteMessage = {
   type: typeof ALLOW_BLOCKED_SITE
   host: string
+  // Which list the page was showing. A page from the built-in list must not
+  // lift a custom block added after it opened.
+  reason: BlockReason
 }

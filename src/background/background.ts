@@ -235,14 +235,18 @@ chrome.runtime.onMessage.addListener((message: AllowBlockedSiteMessage, sender, 
   if (message?.type !== ALLOW_BLOCKED_SITE || typeof message.host !== 'string') return
   // Content scripts run on every page, so only the block page may lift a block.
   if (sender.url?.startsWith(chrome.runtime.getURL(BLOCK_PAGE_PATH)) !== true) return
+  // The page is web accessible, so a site could frame it and bait the click.
+  if (sender.frameId !== 0) return
   const entry = normalizeHostEntry(message.host)
   if (entry === '') return
 
   getRuntime()
     .then(async ({ store, siteBlocker }) => {
-      const { websites, blockedSites } = store.getState().settings
-      const stillBlocked = blocksAfterAllowing(entry, blockedSites)
+      const { blockedSites } = store.getState().settings
+      const stillBlocked = message.reason === 'custom' ? blocksAfterAllowing(entry, blockedSites) : blockedSites
       if (stillBlocked.length !== blockedSites.length) await store.dispatch(setBlockedSiteList(stillBlocked))
+      // Read after the await: another unblock may have added its host meanwhile.
+      const { websites } = store.getState().settings
       // A broader allow entry doesn't lift a block on a parent domain; an exact one does.
       const covered = isHostAllowed(entry, websites) && !isHostAllowed(entry, stillBlocked)
       if (!covered && !websites.includes(entry)) await store.dispatch(setWebsiteList([...websites, entry]))
