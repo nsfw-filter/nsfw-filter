@@ -63,17 +63,33 @@ describe('utils => siteBlocking => buildSiteBlockingRules', () => {
     expect(allowed!.priority!).toBeLessThan(byId.get(RULE_IDS.customList)!.priority!)
   })
 
-  test('lets an allowed subdomain through a domain you blocked', () => {
-    const rules = buildSiteBlockingRules(input({ blockedSites: ['example.com'], websites: ['shop.example.com', 'other.org'] }), [], BLOCK_PAGE)
+  test('carves an allowed subdomain out of a domain you blocked', () => {
+    const rules = buildSiteBlockingRules(input({ blockedSites: ['example.com', 'mine.test'], websites: ['shop.example.com', 'other.org'] }), [], BLOCK_PAGE)
     const byId = new Map(rules.map(rule => [rule.id, rule]))
-    const exception = byId.get(RULE_IDS.allowedUnderCustom)
-    expect(exception?.condition.requestDomains).toEqual(['shop.example.com'])
-    expect(exception!.priority!).toBeGreaterThan(byId.get(RULE_IDS.customList)!.priority!)
+    expect(byId.get(RULE_IDS.customList)?.condition.requestDomains).toEqual(['mine.test'])
+    const carved = byId.get(RULE_IDS.customWithExceptions)
+    expect(carved?.condition.requestDomains).toEqual(['example.com'])
+    expect(carved?.condition.excludedRequestDomains).toEqual(['shop.example.com'])
+    expect(carved?.priority).toBe(byId.get(RULE_IDS.customList)?.priority)
   })
 
-  test('adds no exception when nothing allowed sits under a blocked domain', () => {
-    const rules = buildSiteBlockingRules(input({ blockedSites: ['example.com'], websites: ['example.com.au'] }), [], BLOCK_PAGE)
-    expect(rules.some(rule => rule.id === RULE_IDS.allowedUnderCustom)).toBe(false)
+  test('keeps a narrower block under an allowed subdomain', () => {
+    const rules = buildSiteBlockingRules(input({ blockedSites: ['example.com', 'pay.shop.example.com'], websites: ['shop.example.com'] }), [], BLOCK_PAGE)
+    const byId = new Map(rules.map(rule => [rule.id, rule]))
+    expect(byId.get(RULE_IDS.customList)?.condition.requestDomains).toEqual(['pay.shop.example.com'])
+    expect(byId.get(RULE_IDS.customWithExceptions)?.condition.excludedRequestDomains).toEqual(['shop.example.com'])
+  })
+
+  test('no allow rule outranks safe search', () => {
+    const rules = buildSiteBlockingRules(input({ safeSearch: true, blockedSites: ['brave.com'], websites: ['search.brave.com'] }), [], BLOCK_PAGE)
+    const brave = rules.find(rule => rule.id === RULE_IDS.braveSearch)!.priority!
+    for (const rule of rules.filter(rule => rule.action.type === 'allow')) expect(rule.priority!).toBeLessThan(brave)
+  })
+
+  test('adds no carve-out when nothing allowed sits under a blocked domain', () => {
+    const rules = buildSiteBlockingRules(input({ blockedSites: ['example.com'], websites: ['example.com.au', 'example.com'] }), [], BLOCK_PAGE)
+    expect(rules.some(rule => rule.id >= RULE_IDS.customWithExceptions)).toBe(false)
+    expect(rules.find(rule => rule.id === RULE_IDS.customList)?.condition.excludedRequestDomains).toBeUndefined()
   })
 
   test('keeps safe search on for an allowed search engine', () => {

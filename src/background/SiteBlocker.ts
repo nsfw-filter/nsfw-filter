@@ -1,4 +1,4 @@
-import { BLOCK_PAGE_PATH, RULE_IDS, buildSiteBlockingRules, parseDomainList, SiteBlockingInput } from '../utils/siteBlocking'
+import { BLOCK_PAGE_PATH, buildSiteBlockingRules, parseDomainList, SiteBlockingInput } from '../utils/siteBlocking'
 
 const BUILT_IN_LIST_PATH = 'blocklists/adult.txt'
 const APPLIED_KEY = 'nsfw-filter-site-blocking-applied'
@@ -26,8 +26,10 @@ export class SiteBlocker {
 
     const list = input.enabled && input.siteBlocking ? await this.loadBuiltInList() : []
     const addRules = buildSiteBlockingRules(input, list, chrome.runtime.getURL(BLOCK_PAGE_PATH))
+    // The number of rules varies with the lists, so clear whatever is there.
+    const existing = await chrome.declarativeNetRequest.getDynamicRules()
     await chrome.declarativeNetRequest.updateDynamicRules({
-      removeRuleIds: Object.values(RULE_IDS),
+      removeRuleIds: existing.map(rule => rule.id),
       addRules
     })
     await chrome.storage.local.set({ [APPLIED_KEY]: fingerprint })

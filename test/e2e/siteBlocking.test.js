@@ -5,7 +5,7 @@ const BUILT_IN_LIST = 1
 const ALLOWED = 2
 const CUSTOM_LIST = 3
 const GOOGLE = 4
-const ALLOWED_UNDER_CUSTOM = 9
+const CUSTOM_WITH_EXCEPTIONS = 100
 const BING = 5
 
 const extensionOrigin = async () => {
@@ -137,7 +137,7 @@ describe('Site blocking', () => {
       const unblock = await page.waitForSelector('xpath/.//button[contains(., "Unblock this site")]')
       await Promise.all([page.waitForNavigation(), unblock.click()])
       expect(page.url()).toBe('https://shop.example.com/cart')
-      await waitForDynamicRules(global.__BROWSER__, ids => ids.includes(ALLOWED_UNDER_CUSTOM))
+      await waitForDynamicRules(global.__BROWSER__, ids => ids.includes(CUSTOM_WITH_EXCEPTIONS))
       expect((await readSettings(global.__BROWSER__)).blockedSites).toEqual(['example.com'])
 
       await page.goto('https://other.example.com/')
@@ -145,7 +145,30 @@ describe('Site blocking', () => {
     } finally {
       await page.close()
       await updateSettings(global.__BROWSER__, { blockedSites: [], websites: [] })
-      await waitForDynamicRules(global.__BROWSER__, ids => !ids.includes(CUSTOM_LIST))
+      await waitForDynamicRules(global.__BROWSER__, ids => !ids.includes(CUSTOM_LIST) && !ids.includes(CUSTOM_WITH_EXCEPTIONS))
+    }
+  })
+
+  test('unblocking works under a broader allowed domain', async () => {
+    await updateSettings(global.__BROWSER__, { websites: ['example.com'], blockedSites: ['sub.example.com'] })
+    await waitForDynamicRules(global.__BROWSER__, ids => ids.includes(CUSTOM_LIST))
+    const page = await global.__BROWSER__.newPage()
+    try {
+      await stubRemote(page)
+      await page.goto('https://x.sub.example.com/')
+      expect(new URL(page.url()).searchParams.get('reason')).toBe('custom')
+
+      const unblock = await page.waitForSelector('xpath/.//button[contains(., "Unblock this site")]')
+      await Promise.all([page.waitForNavigation(), unblock.click()])
+      expect(page.url()).toBe('https://x.sub.example.com/')
+      expect((await readSettings(global.__BROWSER__)).blockedSites).toEqual(['sub.example.com'])
+
+      await page.goto('https://y.sub.example.com/')
+      expect(new URL(page.url()).searchParams.get('reason')).toBe('custom')
+    } finally {
+      await page.close()
+      await updateSettings(global.__BROWSER__, { blockedSites: [], websites: [] })
+      await waitForDynamicRules(global.__BROWSER__, ids => !ids.includes(CUSTOM_LIST) && !ids.includes(CUSTOM_WITH_EXCEPTIONS))
     }
   })
 

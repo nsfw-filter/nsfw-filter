@@ -241,9 +241,11 @@ chrome.runtime.onMessage.addListener((message: AllowBlockedSiteMessage, sender, 
   getRuntime()
     .then(async ({ store, siteBlocker }) => {
       const { websites, blockedSites } = store.getState().settings
-      if (!isHostAllowed(entry, websites)) await store.dispatch(setWebsiteList([...websites, entry]))
       const stillBlocked = blocksAfterAllowing(entry, blockedSites)
       if (stillBlocked.length !== blockedSites.length) await store.dispatch(setBlockedSiteList(stillBlocked))
+      // A broader allow entry doesn't lift a block on a parent domain; an exact one does.
+      const covered = isHostAllowed(entry, websites) && !isHostAllowed(entry, stillBlocked)
+      if (!covered && !websites.includes(entry)) await store.dispatch(setWebsiteList([...websites, entry]))
       await siteBlocker.sync(siteBlockingInput(store.getState()))
       sendResponse(true)
     })

@@ -2,7 +2,7 @@ import { Button, Input } from 'antd'
 import { Trash2 } from 'lucide-react'
 import React, { useState } from 'react'
 
-import { isHostAllowed, normalizeHostEntry } from '../../utils/allowlist'
+import { normalizeHostEntry } from '../../utils/allowlist'
 
 import { AddRow, ListCard, Row, Host, Remove, EmptyNote, ErrorNote } from './styles'
 
@@ -26,8 +26,9 @@ export const SiteList: React.FC<Props> = ({ sites, onChange, onAdd, emptyNote })
       setInvalid(true)
       return
     }
-    // isHostAllowed, not includes: a broader entry already covers a subdomain.
-    if (!isHostAllowed(entry, sites)) onChange([...sites, entry])
+    // Exact match only: a subdomain under a broader entry can still matter when
+    // the other list has an entry in between.
+    if (!sites.includes(entry)) onChange([...sites, entry])
     onAdd?.(entry)
     setDraft('')
   }

@@ -26,15 +26,17 @@ export const RULE_IDS = {
   duckDuckGo: 6,
   braveSearch: 7,
   youtube: 8,
-  allowedUnderCustom: 9
+  // A blocked domain with allowed hosts under it gets its own rule from here up.
+  customWithExceptions: 100
 } as const
 
 // Allowed sites outrank the bundled list so a false positive can be undone, but
 // a site the user blocked by hand stays blocked. Safe search outranks the
 // allowlist too: allowing google.com to stop its images being filtered
-// shouldn't also turn SafeSearch off there. The one exception is an allowed
-// host under a domain the user blocked: the narrower choice wins.
-const PRIORITY = { builtInList: 1, allowed: 2, safeSearch: 3, customList: 4, allowedUnderCustom: 5 }
+// shouldn't also turn SafeSearch off there. An allowed host under a domain the
+// user blocked is carved out of that block rule instead of outranking it, so a
+// narrower block below it and safe search still apply there.
+const PRIORITY = { builtInList: 1, allowed: 2, safeSearch: 3, customList: 4 }
 
 // requestDomains takes lowercase punycode only, and one bad entry makes Chrome
 // reject the whole update, so anything else is dropped here.
@@ -52,7 +54,7 @@ const toRuleDomains = (entries: string[]): string[] =>
 // The query tells the block page which list matched.
 export type BlockReason = 'list' | 'custom'
 
-const redirectToBlockPage = (id: number, priority: number, domains: string[], blockPageUrl: string, reason: BlockReason): Rule => ({
+const redirectToBlockPage = (id: number, priority: number, domains: string[], blockPageUrl: string, reason: BlockReason, excluded: string[] = []): Rule => ({
   id,
   priority,
   action: {
@@ -61,6 +63,7 @@ const redirectToBlockPage = (id: number, priority: number, domains: string[], bl
   },
   condition: {
     requestDomains: domains,
+    ...(excluded.length > 0 ? { excludedRequestDomains: excluded } : {}),
     regexFilter: '^.*$',
     resourceTypes: ['main_frame']
   }
@@ -126,17 +129,20 @@ export const buildSiteBlockingRules = (input: SiteBlockingInput, builtInList: st
   if (input.siteBlocking && builtInList.length > 0) {
     rules.push(redirectToBlockPage(RULE_IDS.builtInList, PRIORITY.builtInList, builtInList, blockPageUrl, 'list'))
   }
-  if (custom.length > 0) {
-    rules.push(redirectToBlockPage(RULE_IDS.customList, PRIORITY.customList, custom, blockPageUrl, 'custom'))
+  // excludedRequestDomains applies to a whole rule, so each blocked domain with
+  // allowed hosts under it needs a rule of its own.
+  const exceptionsUnder = (block: string): string[] => allowed.filter(host => host.endsWith(`.${block}`))
+  const plain = custom.filter(block => exceptionsUnder(block).length === 0)
+  if (plain.length > 0) {
+    rules.push(redirectToBlockPage(RULE_IDS.customList, PRIORITY.customList, plain, blockPageUrl, 'custom'))
   }
+  custom.filter(block => !plain.includes(block)).forEach((block, i) => {
+    rules.push(redirectToBlockPage(RULE_IDS.customWithExceptions + i, PRIORITY.customList, [block], blockPageUrl, 'custom', exceptionsUnder(block)))
+  })
   if (input.safeSearch) rules.push(...safeSearchRules())
 
   if (allowed.length > 0 && rules.length > 0) {
     rules.push(allowRule(RULE_IDS.allowed, PRIORITY.allowed, allowed))
-  }
-  const underCustom = allowed.filter(host => custom.some(block => host.endsWith(`.${block}`)))
-  if (underCustom.length > 0) {
-    rules.push(allowRule(RULE_IDS.allowedUnderCustom, PRIORITY.allowedUnderCustom, underCustom))
   }
 
   return rules
