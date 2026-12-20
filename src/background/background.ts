@@ -243,6 +243,12 @@ chrome.runtime.onMessage.addListener((message: AllowBlockedSiteMessage, sender, 
   getRuntime()
     .then(async ({ store, siteBlocker }) => {
       const { blockedSites } = store.getState().settings
+      // A custom block added after a built-in-list page opened wins; the page
+      // gets a no and stays put.
+      if (message.reason !== 'custom' && isHostAllowed(entry, blockedSites)) {
+        sendResponse(false)
+        return
+      }
       const stillBlocked = message.reason === 'custom' ? blocksAfterAllowing(entry, blockedSites) : blockedSites
       if (stillBlocked.length !== blockedSites.length) await store.dispatch(setBlockedSiteList(stillBlocked))
       // Read after the await: another unblock may have added its host meanwhile.
