@@ -5,7 +5,7 @@ import { StatisticsActionTypes } from '../popup/redux/actions/statistics'
 import { createChromeStore } from '../popup/redux/chrome-storage'
 import { rootReducer, RootState } from '../popup/redux/reducers'
 import { ILogger, Logger } from '../utils/Logger'
-import { isHostAllowed, normalizeHostEntry } from '../utils/allowlist'
+import { blocksAfterAllowing, isHostAllowed, normalizeHostEntry } from '../utils/allowlist'
 import { ALLOW_BLOCKED_SITE, AllowBlockedSiteMessage, CONTEXT_TARGET, ContextTargetMessage, PredictionResponse, UNHIDE_IMAGE } from '../utils/messages'
 import { BLOCK_PAGE_PATH, SiteBlockingInput } from '../utils/siteBlocking'
 
@@ -242,8 +242,7 @@ chrome.runtime.onMessage.addListener((message: AllowBlockedSiteMessage, sender, 
     .then(async ({ store, siteBlocker }) => {
       const { websites, blockedSites } = store.getState().settings
       if (!isHostAllowed(entry, websites)) await store.dispatch(setWebsiteList([...websites, entry]))
-      // A site blocked by hand outranks the allowlist, so unblock it too.
-      const stillBlocked = blockedSites.filter(site => !isHostAllowed(entry, [site]))
+      const stillBlocked = blocksAfterAllowing(entry, blockedSites)
       if (stillBlocked.length !== blockedSites.length) await store.dispatch(setBlockedSiteList(stillBlocked))
       await siteBlocker.sync(siteBlockingInput(store.getState()))
       sendResponse(true)

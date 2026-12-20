@@ -63,6 +63,19 @@ describe('utils => siteBlocking => buildSiteBlockingRules', () => {
     expect(allowed!.priority!).toBeLessThan(byId.get(RULE_IDS.customList)!.priority!)
   })
 
+  test('lets an allowed subdomain through a domain you blocked', () => {
+    const rules = buildSiteBlockingRules(input({ blockedSites: ['example.com'], websites: ['shop.example.com', 'other.org'] }), [], BLOCK_PAGE)
+    const byId = new Map(rules.map(rule => [rule.id, rule]))
+    const exception = byId.get(RULE_IDS.allowedUnderCustom)
+    expect(exception?.condition.requestDomains).toEqual(['shop.example.com'])
+    expect(exception!.priority!).toBeGreaterThan(byId.get(RULE_IDS.customList)!.priority!)
+  })
+
+  test('adds no exception when nothing allowed sits under a blocked domain', () => {
+    const rules = buildSiteBlockingRules(input({ blockedSites: ['example.com'], websites: ['example.com.au'] }), [], BLOCK_PAGE)
+    expect(rules.some(rule => rule.id === RULE_IDS.allowedUnderCustom)).toBe(false)
+  })
+
   test('keeps safe search on for an allowed search engine', () => {
     const rules = buildSiteBlockingRules(input({ safeSearch: true, websites: ['google.com', 'youtube.com'] }), [], BLOCK_PAGE)
     const byId = new Map(rules.map(rule => [rule.id, rule]))

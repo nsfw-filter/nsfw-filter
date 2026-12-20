@@ -5,6 +5,7 @@ const BUILT_IN_LIST = 1
 const ALLOWED = 2
 const CUSTOM_LIST = 3
 const GOOGLE = 4
+const ALLOWED_UNDER_CUSTOM = 9
 const BING = 5
 
 const extensionOrigin = async () => {
@@ -121,6 +122,30 @@ describe('Site blocking', () => {
       await waitForDynamicRules(global.__BROWSER__, ids => ids.includes(ALLOWED))
     } finally {
       await page.close()
+    }
+  })
+
+  test('unblocking a subdomain keeps the domain you blocked', async () => {
+    await updateSettings(global.__BROWSER__, { blockedSites: ['example.com'], websites: [] })
+    await waitForDynamicRules(global.__BROWSER__, ids => ids.includes(CUSTOM_LIST))
+    const page = await global.__BROWSER__.newPage()
+    try {
+      await stubRemote(page)
+      await page.goto('https://shop.example.com/cart')
+      expect(new URL(page.url()).searchParams.get('reason')).toBe('custom')
+
+      const unblock = await page.waitForSelector('xpath/.//button[contains(., "Unblock this site")]')
+      await Promise.all([page.waitForNavigation(), unblock.click()])
+      expect(page.url()).toBe('https://shop.example.com/cart')
+      await waitForDynamicRules(global.__BROWSER__, ids => ids.includes(ALLOWED_UNDER_CUSTOM))
+      expect((await readSettings(global.__BROWSER__)).blockedSites).toEqual(['example.com'])
+
+      await page.goto('https://other.example.com/')
+      expect(new URL(page.url()).searchParams.get('reason')).toBe('custom')
+    } finally {
+      await page.close()
+      await updateSettings(global.__BROWSER__, { blockedSites: [], websites: [] })
+      await waitForDynamicRules(global.__BROWSER__, ids => !ids.includes(CUSTOM_LIST))
     }
   })
 

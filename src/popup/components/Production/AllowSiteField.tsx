@@ -2,7 +2,7 @@ import { Switch } from 'antd'
 import React, { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
-import { isHostAllowed, normalizeHostEntry } from '../../../utils/allowlist'
+import { blocksAfterAllowing, isHostAllowed, normalizeHostEntry } from '../../../utils/allowlist'
 import { setBlockedSiteList, setWebsiteList } from '../../redux/actions/settings/index'
 import { RootState } from '../../redux/reducers'
 import { SettingsState } from '../../redux/reducers/settings'
@@ -44,8 +44,7 @@ export const AllowSiteField: React.FC = () => {
     if (allow) {
       const entry = normalizeHostEntry(host)
       if (entry !== '' && !websites.includes(entry)) dispatch(setWebsiteList([...websites, entry]))
-      // A hand-blocked site outranks the allowlist, so lift the block too.
-      const blocked = blockedSites.filter(site => !isHostAllowed(host, [site]))
+      const blocked = blocksAfterAllowing(host, blockedSites)
       if (blocked.length !== blockedSites.length) dispatch(setBlockedSiteList(blocked))
     } else {
       // Drop every entry that currently covers this host, including a broader

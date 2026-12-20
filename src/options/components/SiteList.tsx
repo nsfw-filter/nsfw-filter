@@ -9,10 +9,12 @@ import { AddRow, ListCard, Row, Host, Remove, EmptyNote, ErrorNote } from './sty
 type Props = {
   sites: string[]
   onChange: (sites: string[]) => void
+  // Runs for every valid entry, even one the list already covers.
+  onAdd?: (entry: string) => void
   emptyNote: string
 }
 
-export const SiteList: React.FC<Props> = ({ sites, onChange, emptyNote }) => {
+export const SiteList: React.FC<Props> = ({ sites, onChange, onAdd, emptyNote }) => {
   const [draft, setDraft] = useState('')
   const [invalid, setInvalid] = useState(false)
 
@@ -26,6 +28,7 @@ export const SiteList: React.FC<Props> = ({ sites, onChange, emptyNote }) => {
     }
     // isHostAllowed, not includes: a broader entry already covers a subdomain.
     if (!isHostAllowed(entry, sites)) onChange([...sites, entry])
+    onAdd?.(entry)
     setDraft('')
   }
 

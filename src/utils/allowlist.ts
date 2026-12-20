@@ -27,7 +27,8 @@ export const normalizeHostEntry = (input: string): string => {
   } catch {
     return ''
   }
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(host) ? host : ''
+  // Underscores aren't valid in DNS names, but browsers load such hosts.
+  return /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(host) ? host : ''
 }
 
 // A page is allowed when its host equals an entry or is a subdomain of one. The
@@ -42,4 +43,12 @@ export const isHostAllowed = (hostname: string, websites: string[]): boolean => 
     if (allowed === '') return false
     return host === allowed || host.endsWith(`.${allowed}`)
   })
+}
+
+// Allowing a host lifts the user's own blocks on it and its subdomains. A block
+// on a parent domain stays: allowing shop.example.com shouldn't unblock all of
+// example.com. The rules let the narrower allow win there instead.
+export const blocksAfterAllowing = (host: string, blockedSites: string[]): string[] => {
+  const allowed = normalizeHostEntry(host)
+  return blockedSites.filter(site => !isHostAllowed(site, [allowed]))
 }

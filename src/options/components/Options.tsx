@@ -5,7 +5,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { setBlockedSiteList, setWebsiteList, toggleSafeSearch, toggleSiteBlocking } from '../../popup/redux/actions/settings/index'
 import { RootState } from '../../popup/redux/reducers'
 import { SettingsState } from '../../popup/redux/reducers/settings'
-import { isHostAllowed, normalizeHostEntry } from '../../utils/allowlist'
+import { blocksAfterAllowing, normalizeHostEntry } from '../../utils/allowlist'
 
 import { SiteList } from './SiteList'
 import { Wrap, Title, Section, SectionTitle, Sub, ToggleCard, ToggleRow, ToggleText, ToggleLabel, ToggleHint } from './styles'
@@ -14,19 +14,14 @@ export const Options: React.FC = () => {
   const dispatch = useDispatch()
   const { websites, blockedSites, siteBlocking, safeSearch } = useSelector<RootState>((state) => state.settings) as SettingsState
 
-  // A hand-blocked site outranks the allowlist, so allowing a site has to drop
-  // every blocked entry that covers it, or the allow would do nothing.
-  const setAllowed = (next: string[]): void => {
-    const added = next.filter(site => !websites.includes(site))
-    dispatch(setWebsiteList(next))
-    const blocked = blockedSites.filter(entry => !added.some(site => isHostAllowed(site, [entry])))
+  const onAllowedAdd = (entry: string): void => {
+    const blocked = blocksAfterAllowing(entry, blockedSites)
     if (blocked.length !== blockedSites.length) dispatch(setBlockedSiteList(blocked))
   }
 
-  const setBlocked = (next: string[]): void => {
-    const added = next.filter(site => !blockedSites.includes(site))
-    dispatch(setBlockedSiteList(next))
-    const allowed = websites.filter(site => !added.some(entry => normalizeHostEntry(entry) === normalizeHostEntry(site)))
+  // Blocking a site you'd allowed drops that exact allow entry.
+  const onBlockedAdd = (entry: string): void => {
+    const allowed = websites.filter(site => normalizeHostEntry(site) !== entry)
     if (allowed.length !== websites.length) dispatch(setWebsiteList(allowed))
   }
 
@@ -60,7 +55,7 @@ export const Options: React.FC = () => {
           Sites you block yourself, on top of the built-in list. A domain also
           covers its subdomains.
         </Sub>
-        <SiteList sites={blockedSites} onChange={setBlocked} emptyNote="No blocked sites yet." />
+        <SiteList sites={blockedSites} onChange={next => dispatch(setBlockedSiteList(next))} onAdd={onBlockedAdd} emptyNote="No blocked sites yet." />
       </Section>
 
       <Section>
@@ -71,7 +66,7 @@ export const Options: React.FC = () => {
           example.com covers www.example.com. You can also allow the current
           site in one click from the toolbar popup.
         </Sub>
-        <SiteList sites={websites} onChange={setAllowed} emptyNote="No allowed sites yet. Every site is filtered." />
+        <SiteList sites={websites} onChange={next => dispatch(setWebsiteList(next))} onAdd={onAllowedAdd} emptyNote="No allowed sites yet. Every site is filtered." />
       </Section>
     </Wrap>
   )

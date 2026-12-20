@@ -25,14 +25,16 @@ export const RULE_IDS = {
   bing: 5,
   duckDuckGo: 6,
   braveSearch: 7,
-  youtube: 8
+  youtube: 8,
+  allowedUnderCustom: 9
 } as const
 
 // Allowed sites outrank the bundled list so a false positive can be undone, but
 // a site the user blocked by hand stays blocked. Safe search outranks the
 // allowlist too: allowing google.com to stop its images being filtered
-// shouldn't also turn SafeSearch off there.
-const PRIORITY = { builtInList: 1, allowed: 2, safeSearch: 3, customList: 4 }
+// shouldn't also turn SafeSearch off there. The one exception is an allowed
+// host under a domain the user blocked: the narrower choice wins.
+const PRIORITY = { builtInList: 1, allowed: 2, safeSearch: 3, customList: 4, allowedUnderCustom: 5 }
 
 // requestDomains takes lowercase punycode only, and one bad entry makes Chrome
 // reject the whole update, so anything else is dropped here.
@@ -104,6 +106,16 @@ const safeSearchRules = (): Rule[] => [
   }
 ]
 
+const allowRule = (id: number, priority: number, domains: string[]): Rule => ({
+  id,
+  priority,
+  action: { type: 'allow' },
+  condition: {
+    requestDomains: domains,
+    resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest']
+  }
+})
+
 export const buildSiteBlockingRules = (input: SiteBlockingInput, builtInList: string[], blockPageUrl: string): Rule[] => {
   if (!input.enabled) return []
 
@@ -120,15 +132,11 @@ export const buildSiteBlockingRules = (input: SiteBlockingInput, builtInList: st
   if (input.safeSearch) rules.push(...safeSearchRules())
 
   if (allowed.length > 0 && rules.length > 0) {
-    rules.push({
-      id: RULE_IDS.allowed,
-      priority: PRIORITY.allowed,
-      action: { type: 'allow' },
-      condition: {
-        requestDomains: allowed,
-        resourceTypes: ['main_frame', 'sub_frame', 'xmlhttprequest']
-      }
-    })
+    rules.push(allowRule(RULE_IDS.allowed, PRIORITY.allowed, allowed))
+  }
+  const underCustom = allowed.filter(host => custom.some(block => host.endsWith(`.${block}`)))
+  if (underCustom.length > 0) {
+    rules.push(allowRule(RULE_IDS.allowedUnderCustom, PRIORITY.allowedUnderCustom, underCustom))
   }
 
   return rules
