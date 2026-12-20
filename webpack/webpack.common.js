@@ -13,6 +13,7 @@ module.exports = {
         offscreen: `${PATHS.src}/offscreen/offscreen.ts`,
         popup: `${PATHS.src}/popup/index.tsx`,
         options: `${PATHS.src}/options/index.tsx`,
+        blocked: `${PATHS.src}/blocked/index.tsx`,
     },
     output: {
         path: PATHS.dist,
@@ -47,6 +48,7 @@ module.exports = {
             patterns: [
                 { from: `${PATHS.src}/popup/popup.html`, to: PATHS.dist },
                 { from: `${PATHS.src}/options/options.html`, to: PATHS.dist },
+                { from: `${PATHS.src}/blocked/blocked.html`, to: PATHS.dist },
                 { from: `${PATHS.src}/offscreen/offscreen.html`, to: PATHS.dist },
                 // TensorFlow.js WASM backend binaries, loaded via setWasmPaths()
                 {

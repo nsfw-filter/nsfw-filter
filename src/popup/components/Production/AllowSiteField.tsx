@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 
 import { isHostAllowed, normalizeHostEntry } from '../../../utils/allowlist'
-import { setWebsiteList } from '../../redux/actions/settings/index'
+import { setBlockedSiteList, setWebsiteList } from '../../redux/actions/settings/index'
 import { RootState } from '../../redux/reducers'
 import { SettingsState } from '../../redux/reducers/settings'
 
@@ -34,7 +34,7 @@ const useCurrentHost = (): string | null => {
 
 export const AllowSiteField: React.FC = () => {
   const dispatch = useDispatch()
-  const { websites } = useSelector<RootState>((state) => state.settings) as SettingsState
+  const { websites, blockedSites } = useSelector<RootState>((state) => state.settings) as SettingsState
   const host = useCurrentHost()
 
   const allowed = host !== null && host !== '' && isHostAllowed(host, websites)
@@ -44,6 +44,9 @@ export const AllowSiteField: React.FC = () => {
     if (allow) {
       const entry = normalizeHostEntry(host)
       if (entry !== '' && !websites.includes(entry)) dispatch(setWebsiteList([...websites, entry]))
+      // A hand-blocked site outranks the allowlist, so lift the block too.
+      const blocked = blockedSites.filter(site => !isHostAllowed(host, [site]))
+      if (blocked.length !== blockedSites.length) dispatch(setBlockedSiteList(blocked))
     } else {
       // Drop every entry that currently covers this host, including a broader
       // parent-domain entry, so the toggle actually re-enables filtering here.

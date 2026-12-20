@@ -81,4 +81,22 @@ const settleImages = async (page, sources, timeout) => {
   return { results, elapsed: Date.now() - started }
 }
 
-module.exports = { updateSettings, captureOffscreenLogs, evaluateInOffscreen, settleImages }
+const readSettings = async browser => {
+  const worker = await serviceWorker(browser)
+  return await worker.evaluate(async key => (await chrome.storage.local.get(key))[key][2].settings, STORAGE_KEY)
+}
+
+// Site blocking rewrites its dynamic rules after a settings change; resolves
+// once the rule ids match.
+const waitForDynamicRules = async (browser, predicate, timeout = 15000) => {
+  const worker = await serviceWorker(browser)
+  const deadline = Date.now() + timeout
+  for (;;) {
+    const ids = await worker.evaluate(async () => (await chrome.declarativeNetRequest.getDynamicRules()).map(rule => rule.id))
+    if (predicate(ids)) return ids
+    if (Date.now() > deadline) throw new Error(`Dynamic rules never settled, last saw ${JSON.stringify(ids)}`)
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+}
+
+module.exports = { updateSettings, readSettings, waitForDynamicRules, captureOffscreenLogs, evaluateInOffscreen, settleImages }

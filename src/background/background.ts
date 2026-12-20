@@ -1,15 +1,18 @@
 import { createStore } from 'redux'
 
-import { SettingsActionTypes } from '../popup/redux/actions/settings'
+import { SettingsActionTypes, setBlockedSiteList, setWebsiteList } from '../popup/redux/actions/settings'
 import { StatisticsActionTypes } from '../popup/redux/actions/statistics'
 import { createChromeStore } from '../popup/redux/chrome-storage'
 import { rootReducer, RootState } from '../popup/redux/reducers'
 import { ILogger, Logger } from '../utils/Logger'
-import { CONTEXT_TARGET, ContextTargetMessage, PredictionResponse, UNHIDE_IMAGE } from '../utils/messages'
+import { isHostAllowed, normalizeHostEntry } from '../utils/allowlist'
+import { ALLOW_BLOCKED_SITE, AllowBlockedSiteMessage, CONTEXT_TARGET, ContextTargetMessage, PredictionResponse, UNHIDE_IMAGE } from '../utils/messages'
+import { BLOCK_PAGE_PATH, SiteBlockingInput } from '../utils/siteBlocking'
 
 import { OffscreenModel } from './OffscreenModel'
 import { DEFAULT_TAB_ID, TabIdUrl } from './Queue/QueueBase'
 import { QueueWrapper as Queue } from './Queue/QueueWrapper'
+import { SiteBlocker } from './SiteBlocker'
 
 // The Manifest V3 background page is a non-persistent service worker with no DOM
 // and no eval, so it can't run TensorFlow.js itself. It keeps the orchestration
@@ -27,6 +30,7 @@ type Runtime = {
   store: IReduxedStorage
   model: OffscreenModel
   queue: Queue
+  siteBlocker: SiteBlocker
 }
 
 const OFFSCREEN_DOCUMENT_PATH = 'src/offscreen.html'
@@ -110,6 +114,10 @@ const initRuntime = async (): Promise<Runtime> => {
 
   const queue = new Queue(model, logger, store)
 
+  const siteBlocker = new SiteBlocker()
+  let blockingInput = siteBlockingInput(store.getState())
+  siteBlocker.sync(blockingInput).catch(() => undefined)
+
   // reduxed keeps this worker's store synced with storage, so a popup change
   // lands here even while the popup is open. Propagate live: mirror `enabled`
   // onto the badge, and push strictness/logging to the offscreen document as
@@ -119,6 +127,12 @@ const initRuntime = async (): Promise<Runtime> => {
   store.subscribe(() => {
     const next = store.getState().settings
     if (next.enabled !== applied.enabled) refreshActionBadge(next.enabled)
+
+    const nextBlockingInput = siteBlockingInput(store.getState())
+    if (!sameSiteBlockingInput(nextBlockingInput, blockingInput)) {
+      blockingInput = nextBlockingInput
+      siteBlocker.sync(blockingInput).catch(() => undefined)
+    }
 
     if (
       next.logging !== applied.logging ||
@@ -150,8 +164,18 @@ const initRuntime = async (): Promise<Runtime> => {
     logger.error(error as Error)
   }
 
-  return { logger, store, model, queue }
+  return { logger, store, model, queue, siteBlocker }
 }
+
+const siteBlockingInput = (state: RootState): SiteBlockingInput => {
+  const { enabled, siteBlocking, safeSearch, websites, blockedSites } = state.settings
+  return { enabled, siteBlocking, safeSearch, websites, blockedSites }
+}
+
+// reduxed hands out fresh objects on every storage sync, so compare by value;
+// per-image statistics ticks must not trigger a rule rewrite.
+const sameSiteBlockingInput = (a: SiteBlockingInput, b: SiteBlockingInput): boolean =>
+  JSON.stringify(a) === JSON.stringify(b)
 
 const getRuntime = async (): Promise<Runtime> => {
   if (runtimePromise === null) runtimePromise = initRuntime()
@@ -202,6 +226,31 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 chrome.runtime.onMessage.addListener((message: ContextTargetMessage) => {
   if (message?.type !== CONTEXT_TARGET) return
   chrome.contextMenus.update(UNHIDE_MENU_ID, { visible: message.filtered === true }).catch(() => undefined)
+})
+
+// "Allow this site" on the block page. The rules have to be rewritten before
+// the page navigates back, or the redirect would catch it again, so this
+// answers only once the update has landed.
+chrome.runtime.onMessage.addListener((message: AllowBlockedSiteMessage, sender, sendResponse: (ok: boolean) => void) => {
+  if (message?.type !== ALLOW_BLOCKED_SITE || typeof message.host !== 'string') return
+  // Content scripts run on every page, so only the block page may lift a block.
+  if (sender.url?.startsWith(chrome.runtime.getURL(BLOCK_PAGE_PATH)) !== true) return
+  const entry = normalizeHostEntry(message.host)
+  if (entry === '') return
+
+  getRuntime()
+    .then(async ({ store, siteBlocker }) => {
+      const { websites, blockedSites } = store.getState().settings
+      if (!isHostAllowed(entry, websites)) await store.dispatch(setWebsiteList([...websites, entry]))
+      // A site blocked by hand outranks the allowlist, so unblock it too.
+      const stillBlocked = blockedSites.filter(site => !isHostAllowed(entry, [site]))
+      if (stillBlocked.length !== blockedSites.length) await store.dispatch(setBlockedSiteList(stillBlocked))
+      await siteBlocker.sync(siteBlockingInput(store.getState()))
+      sendResponse(true)
+    })
+    .catch(() => sendResponse(false))
+
+  return true
 })
 
 // Any message reaching this listener: a content-script classification request,

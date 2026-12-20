@@ -4,7 +4,10 @@ import {
   TOGGLE_ENABLED,
   SET_FILTER_EFFECT,
   SET_FILTER_STRICTNESS,
-  SET_WEBSITE_LIST
+  SET_WEBSITE_LIST,
+  TOGGLE_SITE_BLOCKING,
+  TOGGLE_SAFE_SEARCH,
+  SET_BLOCKED_SITE_LIST
 } from './settingsTypes'
 
 export const toggleLogging = () => ({ type: TOGGLE_LOGGING } as const)
@@ -24,4 +27,12 @@ export const setFilterStrictness = (filterStrictness: number) => ({
 export const setWebsiteList = (websites: string[]) => ({
   type: SET_WEBSITE_LIST,
   payload: { websites }
+} as const)
+
+export const toggleSiteBlocking = () => ({ type: TOGGLE_SITE_BLOCKING } as const)
+export const toggleSafeSearch = () => ({ type: TOGGLE_SAFE_SEARCH } as const)
+
+export const setBlockedSiteList = (blockedSites: string[]) => ({
+  type: SET_BLOCKED_SITE_LIST,
+  payload: { blockedSites }
 } as const)

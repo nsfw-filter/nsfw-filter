@@ -84,3 +84,12 @@ export class PredictionResponse {
 // rather than one the model answered. The service worker matches on it to decide
 // whether sending the image again is worth anything.
 export const RESTARTING_MESSAGE = 'Restarting the offscreen document on WASM'
+
+// Sent by the block page to allow the site it blocked; answered with `true`
+// once the redirect rules no longer cover it.
+export const ALLOW_BLOCKED_SITE = 'NSFW_FILTER_ALLOW_BLOCKED_SITE'
+
+export type AllowBlockedSiteMessage = {
+  type: typeof ALLOW_BLOCKED_SITE
+  host: string
+}
