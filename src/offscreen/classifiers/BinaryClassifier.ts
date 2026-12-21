@@ -44,7 +44,13 @@ const fullResolution = (source: HTMLImageElement | HTMLCanvasElement): HTMLCanva
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(source.naturalWidth * scale))
   canvas.height = Math.max(1, Math.round(source.naturalHeight * scale))
-  canvas.getContext('2d')?.drawImage(source, 0, 0, canvas.width, canvas.height)
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    // transparent pixels would read as black; put them on white, as a page shows them
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
+  }
   return canvas
 }
 
