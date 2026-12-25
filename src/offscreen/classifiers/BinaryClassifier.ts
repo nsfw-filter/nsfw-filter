@@ -11,6 +11,7 @@ import {
 
 import { ILogger } from '../../utils/Logger'
 import { withTimeout } from '../../utils/withTimeout'
+import { get2dContext } from '../canvas'
 
 import { Classifier, ClassifierInput, ClassifierSettings, MODEL_LOAD_TIMEOUT, WARMUP_TIMEOUT } from './Classifier'
 import { GraphTopology, splitAttentionHeads } from './splitAttentionHeads'
@@ -44,7 +45,7 @@ const fullResolution = (source: HTMLImageElement | HTMLCanvasElement): HTMLCanva
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(source.naturalWidth * scale))
   canvas.height = Math.max(1, Math.round(source.naturalHeight * scale))
-  const ctx = canvas.getContext('2d')
+  const ctx = get2dContext(canvas)
   if (ctx) {
     // transparent pixels would read as black; put them on white, as a page shows them
     ctx.fillStyle = '#fff'
@@ -129,6 +130,9 @@ export class BinaryClassifier implements Classifier {
     } finally {
       score.dispose()
     }
+
+    // What a lost WebGL context reads back as. No real picture lands on exactly 0.
+    if (logOdds === 0 || Number.isNaN(logOdds)) throw new Error('No score from the model')
 
     const result = logOdds >= this.threshold
     if (this.logger.status) {

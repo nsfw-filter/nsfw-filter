@@ -9,8 +9,9 @@
 // This file owns the tfjs backend and serializes work; the model itself
 // (weights, preprocessing, decision) lives in BinaryClassifier.
 
-import { enableProdMode, env as tfEnv, getBackend, setBackend, tensor1d, tidy } from '@tensorflow/tfjs'
+import { backend, enableProdMode, env as tfEnv, getBackend, setBackend, tensor1d, tidy } from '@tensorflow/tfjs'
 import { setWasmPaths } from '@tensorflow/tfjs-backend-wasm'
+import type { MathBackendWebGL } from '@tensorflow/tfjs-backend-webgl'
 
 import { Logger } from '../utils/Logger'
 import {
@@ -20,10 +21,11 @@ import {
 } from '../utils/messages'
 import { withTimeout } from '../utils/withTimeout'
 
+import { keepCanvasesOnCpu } from './canvas'
 import { BinaryClassifier, INPUT_SIZE } from './classifiers/BinaryClassifier'
 import { Classifier, ClassifierInput } from './classifiers/Classifier'
 import { looksAnimatable, readFrames, withFrameSlot } from './frames'
-import { readRestartState, saveRestartState } from './restartState'
+import { readRestartState, RestartState, saveRestartState } from './restartState'
 
 // The offscreen document fetches the image again, CORS-anonymous so it can read
 // the pixels. 1s came from Manifest V2, where two loads ran at a time and a stuck
@@ -52,7 +54,12 @@ const WASM_INIT_TIMEOUT = 15000
 // Caps a whole animation, which would otherwise hold the chain for frames * PREDICTION_TIMEOUT.
 const ANIMATION_TIMEOUT = 20000
 
+// A context lost again within this window means WebGL isn't coming back.
+const CONTEXT_LOSS_WINDOW = 10 * 60 * 1000
+const CONTEXT_LOSS_GRACE = 500
+
 const restartState = readRestartState(sessionStorage, logger)
+if (restartState?.backend === 'wasm') keepCanvasesOnCpu()
 
 // Switch TensorFlow.js to the WebGL (GPU) backend, the one the MV2 background
 // page used by default. The MV3 CSP only forbids JS eval; the WebGL backend
@@ -64,6 +71,7 @@ const trySetWebglBackend = async (): Promise<boolean> => {
     // setBackend resolves false when async initialisation fails, so trust the
     // boolean and getBackend() rather than calling tf.ready() after it.
     if (!(await withTimeout(setBackend('webgl'), WEBGL_PROBE_TIMEOUT, 'WebGL setBackend'))) return false
+    watchContext()
     // setBackend('webgl') can register but still fail or hang on the first real
     // op if the context is unusable. Run a small computation and read it back
     // from the GPU to prove the path works. tidy() returns the result tensor, so
@@ -77,6 +85,8 @@ const trySetWebglBackend = async (): Promise<boolean> => {
     }
     return getBackend() === 'webgl'
   } catch (error) {
+    // A lost context gets another go at WebGL; false would send it to WASM.
+    await throwIfContextDying()
     logger.error(error as Error)
     return false
   }
@@ -95,23 +105,24 @@ const setWasmBackend = async (): Promise<boolean> => {
   return ok && getBackend() === 'wasm'
 }
 
-// The tfjs backend is global and picked once per document: WebGL, or WASM after a
-// restart. It is never switched in place; see restartRealm.
+// The tfjs backend is global and picked once per document: WebGL, or WASM once
+// WebGL has failed. It is never switched in place; see restartRealm.
 let currentBackend: 'webgl' | 'wasm' | null = null
 let restarting = false
+let saveForRestart: (() => void) | null = null
 
 const ensureBackend = async (): Promise<void> => {
   if (currentBackend !== null) return
 
-  // Only an already-restarted document goes straight to WASM. A first attempt that
+  // Only a document restarted for WASM goes straight to it. A WebGL attempt that
   // fails restarts instead, since trySetWebglBackend also returns false on a
   // timeout, and the timed-out work is still holding the GPU.
-  if (restartState === null) {
+  if (restartState?.backend !== 'wasm') {
     if (await trySetWebglBackend()) {
       currentBackend = 'webgl'
       return
     }
-    restartRealm()
+    restartRealm('wasm')
   }
 
   // Throw rather than leave currentBackend claiming a backend that isn't active.
@@ -126,15 +137,52 @@ const ensureBackend = async (): Promise<void> => {
 // instead, carrying the settings the service worker already pushed. Callers must
 // not carry on afterwards: reload() only schedules the navigation, hence the
 // throw. In-flight classifications are dropped; the service worker sends them again.
-const restartRealm = (): never => {
-  restarting = true
-  saveRestartState(sessionStorage, {
-    filterStrictness: pendingStrictness,
-    logging: pendingLogging
-  })
-  location.reload()
+const restartRealm = (backend: RestartState['backend'], contextLostAt = restartState?.contextLostAt): never => {
+  if (!restarting) {
+    restarting = true
+    saveForRestart = () => saveRestartState(sessionStorage, {
+      filterStrictness: pendingStrictness,
+      logging: pendingLogging,
+      backend,
+      contextLostAt
+    })
+    saveForRestart()
+    location.reload()
+  }
 
   throw new Error(RESTARTING_MESSAGE)
+}
+
+// When the GPU process dies or the driver resets, every tensor is gone and tfjs
+// never notices: its reads poll a fence that can't signal, so each prediction
+// would sit out its timeout and reveal its image, one at a time, for good.
+let gl: WebGL2RenderingContext | null = null
+
+const throwIfRestarting = (): void => {
+  if (!restarting && gl?.isContextLost() === true) {
+    logger.log('WebGL context lost; restarting the offscreen document')
+    const now = Date.now()
+    const lostBefore = restartState?.contextLostAt
+    const again = lostBefore !== undefined && now - lostBefore < CONTEXT_LOSS_WINDOW
+    restartRealm(again ? 'wasm' : 'webgl', now)
+  }
+  if (restarting) throw new Error(RESTARTING_MESSAGE)
+}
+
+// A dying GPU process shows up as failed shader compiles before Chrome marks the
+// context lost, and it can only mark it once this thread goes idle. Without the
+// wait, everything queued fails in one go and is revealed.
+const throwIfContextDying = async (): Promise<void> => {
+  if (gl !== null && !restarting) await new Promise(resolve => setTimeout(resolve, CONTEXT_LOSS_GRACE))
+  throwIfRestarting()
+}
+
+const watchContext = (): void => {
+  gl = (backend() as MathBackendWebGL).gpgpu.gl as WebGL2RenderingContext
+  gl.canvas.addEventListener('webglcontextlost', () => {
+    try { throwIfRestarting() } catch { /* the reload is scheduled */ }
+  })
+  throwIfRestarting()
 }
 
 // --- The active model and the work queue ----------------------------------
@@ -170,9 +218,10 @@ const bringUpClassifier = async (): Promise<Classifier> => {
       const classifier = createClassifier()
       // Warm up on every backend so a model that can't run is never accepted.
       const ok = await classifier.load(true)
+      if (!ok) await throwIfContextDying()
       if (!ok && currentBackend === 'webgl') {
         logger.log('WebGL cannot run the model; restarting the offscreen document on WASM')
-        restartRealm()
+        restartRealm('wasm')
       }
       if (!ok) {
         classifier.dispose()
@@ -183,14 +232,14 @@ const bringUpClassifier = async (): Promise<Classifier> => {
     } catch (error) {
       // A restart is already scheduled; retrying would reload the model on the
       // backend that can't run it, in a realm about to be dropped.
-      if (restarting) throw error
+      throwIfRestarting()
       attempts++
       logger.error(error as Error)
       logger.log(`Reload model, attempt: ${attempts}`)
       // Out of retries on WebGL. A load that keeps failing there may be waiting on
       // GPU work we can't cancel, so drop the realm rather than report no model.
       if (attempts >= MAX_LOAD_ATTEMPTS) {
-        if (currentBackend === 'webgl') restartRealm()
+        if (currentBackend === 'webgl') restartRealm('wasm')
         throw error
       }
       await new Promise(resolve => setTimeout(resolve, 200))
@@ -252,12 +301,24 @@ const classifyFrames = async (frames: ClassifierInput[], label: string): Promise
   return false
 }
 
+// Holds the chain until a failure is known not to be the context going, timeouts
+// included, so nothing behind it runs on a dying one.
+const enqueueVerdict = async (op: () => Promise<boolean>): Promise<boolean> =>
+  await enqueue(async () => {
+    try {
+      return await op()
+    } catch (error) {
+      await throwIfContextDying()
+      throw error
+    }
+  })
+
 const classifyRead = async (url: string, label: string): Promise<boolean | null> =>
   await withFrameSlot(async () => {
     const frames = await readFrames(url, INPUT_SIZE, logger)
     if (frames === null) return null
-    if (frames.length === 1) return await enqueue(async () => await predictOne(frames[0], label))
-    return await enqueue(async () => await classifyFrames(frames, label))
+    if (frames.length === 1) return await enqueueVerdict(async () => await predictOne(frames[0], label))
+    return await enqueueVerdict(async () => await classifyFrames(frames, label))
   })
 
 const classify = async (url: string, label: string): Promise<boolean> => {
@@ -269,7 +330,7 @@ const classify = async (url: string, label: string): Promise<boolean> => {
   }
 
   const image = await loadImage(url, label)
-  return await enqueue(async () => await predictOne(image, label))
+  return await enqueueVerdict(async () => await predictOne(image, label))
 }
 
 chrome.runtime.onMessage.addListener((
@@ -284,6 +345,8 @@ chrome.runtime.onMessage.addListener((
     pendingLogging = message.logging
     if (pendingLogging) logger.enable()
     else logger.disable()
+    // The reload is only scheduled, so settings can still arrive before it.
+    saveForRestart?.()
 
     ensureUp()
     // A classifier still loading picks pendingStrictness up in createClassifier.
@@ -295,6 +358,9 @@ chrome.runtime.onMessage.addListener((
 
   if (message.type === 'CLASSIFY') {
     classify(message.url, message.label ?? message.url)
+      // The loss event is queued, so a prediction can settle on a dead context
+      // before it. Neither its verdict nor its error says anything about the image.
+      .finally(throwIfRestarting)
       .then(result => sendResponse({ result }))
       .catch((error: Error) => sendResponse({ result: false, error: error?.message ?? String(error) }))
 

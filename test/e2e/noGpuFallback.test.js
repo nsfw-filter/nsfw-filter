@@ -86,7 +86,8 @@ describe('No usable GPU', () => {
 
     expect(restart).toEqual({
       filterStrictness: expect.any(Number),
-      logging: expect.any(Boolean)
+      logging: expect.any(Boolean),
+      backend: 'wasm'
     })
     expect(navigations).toEqual(['reload'])
   })

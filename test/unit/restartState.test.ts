@@ -2,7 +2,7 @@ import { Logger } from '../../src/utils/Logger'
 import { RESTART_KEY, readRestartState, saveRestartState } from '../../src/offscreen/restartState'
 
 // sessionStorage is how the settings the service worker already pushed survive the
-// reload onto WASM, so a record it cannot read costs the user their settings.
+// reload, so a record it cannot read costs the user their settings.
 
 const memoryStorage = (): Storage => {
   const items = new Map<string, string>()
@@ -22,7 +22,7 @@ const logger = new Logger()
 describe('offscreen => restartState', () => {
   test('Should round-trip the settings a restart has to carry over', () => {
     const storage = memoryStorage()
-    const state = { filterStrictness: 42, logging: true }
+    const state = { filterStrictness: 42, logging: true, backend: 'webgl' as const, contextLostAt: 1 }
 
     saveRestartState(storage, state)
 

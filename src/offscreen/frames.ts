@@ -5,6 +5,8 @@
 
 import { ILogger } from '../utils/Logger'
 
+import { get2dContext } from './canvas'
+
 // Each sampled frame is one full inference.
 export const MAX_CLASSIFIED_FRAMES = 8
 // The whole file sits in memory while it decodes.
@@ -105,7 +107,7 @@ const toCanvas = (image: CanvasImageSource, size: number): HTMLCanvasElement => 
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
-  const ctx = canvas.getContext('2d')
+  const ctx = get2dContext(canvas)
   if (ctx) {
     ctx.fillStyle = '#fff' // on white, like stills
     ctx.fillRect(0, 0, size, size)

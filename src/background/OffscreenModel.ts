@@ -1,6 +1,7 @@
 import {
   OffscreenClassifyResponse,
   OffscreenRequest,
+  OffscreenSettingsRequest,
   RESTARTING_MESSAGE
 } from '../utils/messages'
 
@@ -17,19 +18,25 @@ export type IOffscreenModel = {
 // answered. Only these are worth sending again.
 class RealmGoneError extends Error {}
 
-// Coming up on WASM means reloading the offscreen document, which kills every
-// classification in flight. The service worker sees a closed port, which is
-// indistinguishable from a real failure, and a failure reaches the page as "safe",
-// so the first page open on a machine without a usable GPU had every image waved
-// through. Send those again until the new realm answers. The budget is how long
-// resends stay admissible, not a deadline on the answer: a reload plus a model
-// load has to fit inside it. The clock starts when the loss is first seen, not when
-// the classification was sent, because a slow bring-up can burn a request-relative
+// Changing backend or recovering from a lost GPU means reloading the offscreen
+// document, which kills every classification in flight. The service worker sees a
+// closed port, which is indistinguishable from a real failure, and a failure
+// reaches the page as "safe", so the first page open on a machine without a usable
+// GPU had every image waved through. Send those again until the new realm answers.
+// The budget is how long resends stay admissible, not a deadline on the answer: a
+// reload plus a model load has to fit inside it, twice if the GPU doesn't come
+// back. It matches the content script's own deadline, past which the page has
+// stopped waiting. The clock starts when the loss is first seen, not when the
+// classification was sent, because a slow bring-up can burn a request-relative
 // budget before the restart it is meant to cover has even happened.
 const REALM_RETRY_DELAY = 1000
-const REALM_RETRY_WINDOW = 30000
+const REALM_RETRY_WINDOW = 60000
 
 export class OffscreenModel implements IOffscreenModel {
+  private settings: OffscreenSettingsRequest | null = null
+
+  constructor (private readonly ensureDocument: () => Promise<void>) {}
+
   public async predict (url: string, label?: string): Promise<boolean> {
     const request: OffscreenRequest = { target: 'offscreen', type: 'CLASSIFY', url, label }
 
@@ -43,10 +50,20 @@ export class OffscreenModel implements IOffscreenModel {
         if (deadline === 0) deadline = Date.now() + REALM_RETRY_WINDOW
 
         await new Promise(resolve => setTimeout(resolve, REALM_RETRY_DELAY))
+        await this.reviveDocument()
         // Checked after the wait as well: the window can close while sleeping.
         if (Date.now() >= deadline) throw error
       }
     }
+  }
+
+  // A reload brings itself back, a closed document doesn't. Either can have missed
+  // settings pushed while it was gone.
+  private async reviveDocument (): Promise<void> {
+    try {
+      await this.ensureDocument()
+      this.pushSettings()
+    } catch { /* the next resend fails and tries again */ }
   }
 
   private async classify (request: OffscreenRequest): Promise<boolean> {
@@ -77,14 +94,19 @@ export class OffscreenModel implements IOffscreenModel {
   }
 
   public setSettings (filterStrictness: number, logging: boolean): void {
-    const request: OffscreenRequest = {
+    this.settings = {
       target: 'offscreen',
       type: 'SET_SETTINGS',
       filterStrictness,
       logging
     }
+    this.pushSettings()
+  }
 
-    chrome.runtime.sendMessage(request, () => {
+  private pushSettings (): void {
+    if (this.settings === null) return
+
+    chrome.runtime.sendMessage(this.settings, () => {
       // Reading lastError marks the "receiving end does not exist" race as
       // handled so Chrome stays quiet. Settings are re-sent whenever the popup
       // closes, so a missed update is self-healing.

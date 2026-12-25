@@ -109,7 +109,7 @@ const initRuntime = async (): Promise<Runtime> => {
   const logger = new Logger()
   if (logging === true) logger.enable()
 
-  const model = new OffscreenModel()
+  const model = new OffscreenModel(ensureOffscreenDocument)
   model.setSettings(filterStrictness, logging)
 
   const queue = new Queue(model, logger, store)
