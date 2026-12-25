@@ -3,7 +3,7 @@
  */
 
 // Drives the real offscreen orchestration (the message listener, the op chain and
-// the WASM restart) against a stubbed tfjs and a stubbed classifier. Nothing here
+// the restarts) against a stubbed tfjs and a stubbed classifier. Nothing here
 // tests inference.
 
 import { OffscreenClassifyResponse, OffscreenRequest, RESTARTING_MESSAGE } from '../../src/utils/messages'
@@ -23,6 +23,8 @@ type Registry = {
   warm: boolean
   // Urls whose prediction hangs until settle() is called for them.
   stuck: Set<string>
+  // Urls whose prediction throws.
+  failing: Set<string>
   settle: (url: string) => void
 }
 
@@ -32,6 +34,7 @@ const mockRegistry: Registry = {
   created: [],
   warm: true,
   stuck: new Set(),
+  failing: new Set(),
   settle: (url: string) => { holding.get(url)?.(false); holding.delete(url) }
 }
 
@@ -39,8 +42,9 @@ const makeClassifier = (settings: { filterStrictness: number }): FakeClassifier 
   const classifier: FakeClassifier = {
     settings,
     load: jest.fn(async () => mockRegistry.warm),
-    predict: jest.fn(async (_image: unknown, url: string) => await new Promise<boolean>(resolve => {
-      if (!mockRegistry.stuck.has(url)) resolve(false)
+    predict: jest.fn(async (_image: unknown, url: string) => await new Promise<boolean>((resolve, reject) => {
+      if (mockRegistry.failing.has(url)) reject(new Error('Failed to compile shader'))
+      else if (!mockRegistry.stuck.has(url)) resolve(false)
       else holding.set(url, resolve)
     })),
     setSettings: jest.fn(),
@@ -55,8 +59,22 @@ const makeClassifier = (settings: { filterStrictness: number }): FakeClassifier 
 // offscreen.ts its own copy of the mocked module.
 const mockTf = { backend: '' }
 
+// The context tfjs draws with. Chrome can flag the loss well after things start
+// failing, and queues the event separately, so the tests set each on its own.
+const mockGl = {
+  lost: false,
+  canvas: new EventTarget(),
+  isContextLost: () => mockGl.lost
+}
+
+const loseContext = (): void => {
+  mockGl.lost = true
+  mockGl.canvas.dispatchEvent(new Event('webglcontextlost'))
+}
+
 jest.mock('@tensorflow/tfjs', () => {
   return {
+    backend: () => ({ gpgpu: { gl: mockGl } }),
     enableProdMode: jest.fn(),
     env: () => ({ set: jest.fn() }),
     getBackend: () => mockTf.backend,
@@ -65,6 +83,9 @@ jest.mock('@tensorflow/tfjs', () => {
     tidy: (fn: () => unknown) => fn()
   }
 })
+
+const mockKeepCanvasesOnCpu = jest.fn()
+jest.mock('../../src/offscreen/canvas', () => ({ keepCanvasesOnCpu: mockKeepCanvasesOnCpu }))
 
 jest.mock('@tensorflow/tfjs-backend-wasm', () => ({ setWasmPaths: jest.fn() }))
 
@@ -120,6 +141,9 @@ describe('offscreen => model lifecycle', () => {
     mockRegistry.warm = true
     mockTf.backend = ''
     mockRegistry.stuck = new Set()
+    mockRegistry.failing = new Set()
+    mockGl.lost = false
+    mockGl.canvas = new EventTarget()
     holding.clear()
     sessionStorage.clear()
 
@@ -168,7 +192,7 @@ describe('offscreen => model lifecycle', () => {
     loadOffscreen()
 
     const stuck = classify('https://example.com/stuck.jpg')
-    await jest.advanceTimersByTimeAsync(10000)
+    await jest.advanceTimersByTimeAsync(10500)
     expect(await stuck).toEqual({ result: false, error: 'Prediction timed out after 10000ms' })
 
     const next = classify('https://example.com/next.jpg')
@@ -183,15 +207,15 @@ describe('offscreen => model lifecycle', () => {
 
     setSettings(70, true)
     const answer = classify('https://example.com/a.jpg')
-    await jest.advanceTimersByTimeAsync(100)
+    await jest.advanceTimersByTimeAsync(1000)
 
     expect(await answer).toEqual({ result: false, error: RESTARTING_MESSAGE })
     expect(reloads()).toBe(1)
-    expect(savedRestartState()).toEqual({ filterStrictness: 70, logging: true })
+    expect(savedRestartState()).toEqual({ filterStrictness: 70, logging: true, backend: 'wasm' })
   })
 
   it('Should come back up on WASM with the settings the restart carried over', async () => {
-    sessionStorage.setItem(RESTART_KEY, JSON.stringify({ filterStrictness: 42, logging: false }))
+    sessionStorage.setItem(RESTART_KEY, JSON.stringify({ filterStrictness: 42, logging: false, backend: 'wasm' }))
     loadOffscreen()
 
     const answer = classify('https://example.com/a.jpg')
@@ -199,7 +223,117 @@ describe('offscreen => model lifecycle', () => {
 
     expect(await answer).toEqual({ result: false })
     expect(mockTf.backend).toBe('wasm')
+    expect(mockKeepCanvasesOnCpu).toHaveBeenCalledTimes(1)
     expect(mockRegistry.created[0].settings).toEqual({ filterStrictness: 42 })
     expect(reloads()).toBe(0)
+  })
+
+  const URL_A = 'https://example.com/a.jpg'
+  const URL_B = 'https://example.com/b.jpg'
+  const RESTARTING = { result: false, error: RESTARTING_MESSAGE }
+
+  it('Should restart on WebGL and hand back everything in flight when the context is lost', async () => {
+    mockRegistry.stuck.add(URL_A)
+    loadOffscreen()
+    setSettings(70)
+
+    const inFlight = classify(URL_A)
+    const queued = classify(URL_B)
+    await jest.advanceTimersByTimeAsync(100)
+
+    loseContext()
+    expect(reloads()).toBe(1)
+    expect(savedRestartState()).toEqual({ filterStrictness: 70, logging: false, backend: 'webgl', contextLostAt: Date.now() })
+
+    // Even a verdict that still arrives says nothing about the image.
+    mockRegistry.settle(URL_A)
+    await jest.advanceTimersByTimeAsync(100)
+    expect(await inFlight).toEqual(RESTARTING)
+    expect(await queued).toEqual(RESTARTING)
+    expect(reloads()).toBe(1)
+  })
+
+  it('Should not trust a verdict that settles before the loss event', async () => {
+    mockRegistry.stuck.add(URL_A)
+    loadOffscreen()
+
+    const answer = classify(URL_A)
+    await jest.advanceTimersByTimeAsync(100)
+    mockGl.lost = true
+    mockRegistry.settle(URL_A)
+    await jest.advanceTimersByTimeAsync(0)
+
+    expect(await answer).toEqual(RESTARTING)
+    expect(reloads()).toBe(1)
+  })
+
+  it('Should hold the queue when a prediction fails just before the context is flagged lost', async () => {
+    mockRegistry.failing.add(URL_A).add(URL_B)
+    loadOffscreen()
+
+    const first = classify(URL_A)
+    const second = classify(URL_B)
+    await jest.advanceTimersByTimeAsync(100)
+    loseContext()
+    await jest.advanceTimersByTimeAsync(1000)
+
+    expect(await first).toEqual(RESTARTING)
+    expect(await second).toEqual(RESTARTING)
+    expect(mockRegistry.created[0].predict).toHaveBeenCalledTimes(1)
+  })
+
+  it('Should not report a timeout when the context is flagged lost just after it', async () => {
+    mockRegistry.stuck.add(URL_A)
+    loadOffscreen()
+
+    const answer = classify(URL_A)
+    await jest.advanceTimersByTimeAsync(10100)
+    loseContext()
+    await jest.advanceTimersByTimeAsync(1000)
+
+    expect(await answer).toEqual(RESTARTING)
+  })
+
+  it('Should report an ordinary failure when the context is fine', async () => {
+    mockRegistry.failing.add(URL_A)
+    loadOffscreen()
+
+    const answer = classify(URL_A)
+    await jest.advanceTimersByTimeAsync(1000)
+
+    expect(await answer).toEqual({ result: false, error: 'Failed to compile shader' })
+    expect(reloads()).toBe(0)
+  })
+
+  it.each([
+    ['WASM', 'a second loss soon after', 60 * 1000, 'wasm'],
+    ['WebGL', 'a second loss much later', 60 * 60 * 1000, 'webgl']
+  ])('Should restart on %s after %s', async (_name, _when, ago, backend) => {
+    sessionStorage.setItem(RESTART_KEY, JSON.stringify({
+      filterStrictness: 42, logging: false, backend: 'webgl', contextLostAt: Date.now() - ago
+    }))
+    loadOffscreen()
+
+    const answer = classify(URL_A)
+    await jest.advanceTimersByTimeAsync(100)
+    expect(await answer).toEqual({ result: false })
+    expect(mockTf.backend).toBe('webgl')
+
+    loseContext()
+    expect(savedRestartState()?.backend).toBe(backend)
+  })
+
+  it('Should go back to WebGL when the context is lost while the model loads', async () => {
+    mockRegistry.warm = false
+    loadOffscreen()
+
+    const answer = classify(URL_A)
+    await jest.advanceTimersByTimeAsync(100)
+    mockGl.lost = true
+    await jest.advanceTimersByTimeAsync(1000)
+
+    expect(await answer).toEqual(RESTARTING)
+    expect(savedRestartState()?.backend).toBe('webgl')
+    expect(reloads()).toBe(1)
   })
 })

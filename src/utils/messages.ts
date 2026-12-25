@@ -81,10 +81,10 @@ export class PredictionResponse {
   }
 }
 
-// A classification lost to the offscreen document reloading itself onto WASM,
+// A classification lost to the offscreen document reloading itself,
 // rather than one the model answered. The service worker matches on it to decide
 // whether sending the image again is worth anything.
-export const RESTARTING_MESSAGE = 'Restarting the offscreen document on WASM'
+export const RESTARTING_MESSAGE = 'Restarting the offscreen document'
 
 // Sent by the block page to allow the site it blocked; answered with `true`
 // once the redirect rules no longer cover it.
