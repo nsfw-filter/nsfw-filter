@@ -50,9 +50,9 @@ export class OffscreenModel implements IOffscreenModel {
         if (deadline === 0) deadline = Date.now() + REALM_RETRY_WINDOW
 
         await new Promise(resolve => setTimeout(resolve, REALM_RETRY_DELAY))
+        await this.reviveDocument()
         // Checked after the wait as well: the window can close while sleeping.
         if (Date.now() >= deadline) throw error
-        await this.reviveDocument()
       }
     }
   }

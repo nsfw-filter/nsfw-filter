@@ -7,10 +7,10 @@
 
 const SETTLE_TIMEOUT = 40000
 
-// The offscreen document answers this and then reloads itself onto WASM, taking
+// The offscreen document answers this and then reloads itself, taking
 // every classification in flight with it. `OffscreenModel` sends those again; this
 // test speaks to the document directly, so it has to do the same.
-const RESTARTING = 'Restarting the offscreen document on WASM'
+const RESTARTING = 'Restarting the offscreen document'
 
 const sleep = async (ms) => await new Promise(resolve => setTimeout(resolve, ms))
 

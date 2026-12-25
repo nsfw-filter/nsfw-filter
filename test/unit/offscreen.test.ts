@@ -253,6 +253,17 @@ describe('offscreen => model lifecycle', () => {
     expect(reloads()).toBe(1)
   })
 
+  it('Should hand over settings that arrive before the reload happens', async () => {
+    loadOffscreen()
+    setSettings(70)
+    await jest.advanceTimersByTimeAsync(100)
+
+    loseContext()
+    setSettings(80, true)
+
+    expect(savedRestartState()).toEqual({ filterStrictness: 80, logging: true, backend: 'webgl', contextLostAt: Date.now() })
+  })
+
   it('Should not trust a verdict that settles before the loss event', async () => {
     mockRegistry.stuck.add(URL_A)
     loadOffscreen()

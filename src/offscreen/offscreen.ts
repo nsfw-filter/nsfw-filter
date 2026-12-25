@@ -109,6 +109,7 @@ const setWasmBackend = async (): Promise<boolean> => {
 // WebGL has failed. It is never switched in place; see restartRealm.
 let currentBackend: 'webgl' | 'wasm' | null = null
 let restarting = false
+let saveForRestart: (() => void) | null = null
 
 const ensureBackend = async (): Promise<void> => {
   if (currentBackend !== null) return
@@ -139,12 +140,13 @@ const ensureBackend = async (): Promise<void> => {
 const restartRealm = (backend: RestartState['backend'], contextLostAt = restartState?.contextLostAt): never => {
   if (!restarting) {
     restarting = true
-    saveRestartState(sessionStorage, {
+    saveForRestart = () => saveRestartState(sessionStorage, {
       filterStrictness: pendingStrictness,
       logging: pendingLogging,
       backend,
       contextLostAt
     })
+    saveForRestart()
     location.reload()
   }
 
@@ -343,6 +345,8 @@ chrome.runtime.onMessage.addListener((
     pendingLogging = message.logging
     if (pendingLogging) logger.enable()
     else logger.disable()
+    // The reload is only scheduled, so settings can still arrive before it.
+    saveForRestart?.()
 
     ensureUp()
     // A classifier still loading picks pendingStrictness up in createClassifier.

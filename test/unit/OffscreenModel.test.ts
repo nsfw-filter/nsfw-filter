@@ -139,6 +139,14 @@ describe('background => OffscreenModel', () => {
     expect(harness.sent[2]).toEqual(harness.sent[0])
   })
 
+  test('Should not send again when the document takes the rest of the window to come back', async () => {
+    const harness = chromeWith([{ reply: 'gone' }])
+    const slow = async (): Promise<void> => await new Promise(resolve => setTimeout(resolve, WINDOW))
+
+    expect(await settle(new OffscreenModel(slow).predict('http://localhost/nsfw.jpg'))).toBe('The message port closed')
+    expect(harness.sentAt).toEqual([0])
+  })
+
   test('Should keep trying when the document cannot be created yet', async () => {
     const harness = chromeWith([{ reply: 'gone' }, { reply: 'gone' }, { reply: { result: true } }])
     const failing = async (): Promise<void> => { throw new Error('No document') }
