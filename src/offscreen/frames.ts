@@ -105,7 +105,12 @@ const toCanvas = (image: CanvasImageSource, size: number): HTMLCanvasElement => 
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
-  canvas.getContext('2d')?.drawImage(image, 0, 0, size, size)
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    ctx.fillStyle = '#fff' // on white, like stills
+    ctx.fillRect(0, 0, size, size)
+    ctx.drawImage(image, 0, 0, size, size)
+  }
   return canvas
 }
 
